@@ -310,6 +310,7 @@ function AppShell() {
         <Route path="/artists/:artistId" element={<IndividualArtist />} />
         <Route path="/artists/by-name/:artistName" element={<IndividualArtist />} />
         <Route path="/tierlist" element={<Tierlist />} />
+        <Route path="/tierlist/:tierListId" element={<Tierlist />} />
         <Route path="/forum" element={<Forum />} />
         <Route path="/forum/posts/:postId" element={<PostDetail />} /> {/* <--- Add this line */}
 

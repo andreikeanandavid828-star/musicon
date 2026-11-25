@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation, useParams } from 'react-router-dom';
 import Button from '../../Button.jsx';
 import { songs as availableSongs } from '../../gather_music/songs.jsx';
 import SongArtwork from '../../gather_music/SongArtwork.jsx';
@@ -28,6 +29,9 @@ const emptyTierList = () => ({
 });
 
 export default function TierList() {
+    const location = useLocation();
+    const { tierListId } = useParams();
+
     // View modes: 'menu' | 'editor' | 'public-feed' | 'public-view'
     const [viewMode, setViewMode] = useState('menu');
     const [publicLists, setPublicLists] = useState([]);
@@ -45,6 +49,49 @@ export default function TierList() {
     const [shareNotice, setShareNotice] = useState('');
     const songPickerRef = useRef(null);
     const canceledTierEditRef = useRef(null);
+
+    useEffect(() => {
+        const passedList = location.state?.tierList;
+        if (passedList) {
+            setListTitle(passedList.title || DEFAULT_TIER_LIST_TITLE);
+            setTiers({ ...emptyTierList(), ...(passedList.tiers || {}) });
+            setTierNames({
+                ...DEFAULT_TIER_NAMES,
+                ...(passedList.tier_names || passedList.tierNames || {}),
+            });
+            setShareNotice('');
+            setViewMode('editor');
+            return;
+        }
+
+        if (!tierListId) return;
+
+        let active = true;
+        async function fetchTierListById() {
+            try {
+                const response = await fetch(`http://localhost:5000/api/tierlists/${tierListId}`, {
+                    credentials: 'include',
+                });
+                const data = await response.json();
+                if (!active || !response.ok || !data.tier_list) return;
+
+                const loaded = data.tier_list;
+                setListTitle(loaded.title || DEFAULT_TIER_LIST_TITLE);
+                setTiers({ ...emptyTierList(), ...(loaded.tiers || {}) });
+                setTierNames({
+                    ...DEFAULT_TIER_NAMES,
+                    ...(loaded.tier_names || loaded.tierNames || {}),
+                });
+                setShareNotice('');
+                setViewMode('editor');
+            } catch {
+                // Keep current view on network error
+            }
+        }
+
+        void fetchTierListById();
+        return () => { active = false; };
+    }, [location.state, tierListId]);
 
     useEffect(() => {
         const dialog = songPickerRef.current;
