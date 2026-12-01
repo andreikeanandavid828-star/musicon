@@ -5,7 +5,7 @@ import PersonalizeModal from './PersonalizeModal.jsx';
 
 /**
  * @fileoverview Displays and edits the signed-in user's profile, including
- * profile images, posts, location, and appearance settings.
+ * profile images, posts, tier lists, location, and appearance settings.
  * @module Profile
  * @author Mariam
  * @date 2026-10-26
@@ -324,8 +324,8 @@ function CropEditor({ source, type, onApply, onCancel }) {
 }
 
 /**
- * Loads profile data and provides profile editing, posts, location, image
- * cropping, and personalization controls.
+ * Loads profile data and provides profile editing, posts, tier lists, location,
+ * image cropping, and personalization controls.
  *
  * @param {Object} props - Appearance state and update callbacks.
  * @param {string} props.paletteId - Current palette ID.
@@ -378,6 +378,11 @@ export default function Profile({
   const [userPosts, setUserPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(false);
   const [postsError, setPostsError] = useState('');
+
+  // Tier lists state for the Tier Lists tab
+  const [userTierLists, setUserTierLists] = useState([]);
+  const [tierListsLoading, setTierListsLoading] = useState(false);
+  const [tierListsError, setTierListsError] = useState('');
 
   const [editForm, setEditForm] = useState({
     username: '',
@@ -445,6 +450,36 @@ export default function Profile({
         }
       }
       void fetchUserPosts();
+      return () => { active = false; };
+    }
+  }, [activeTab]);
+
+  // Fetch user tier lists when the active tab is switched to 'Tier Lists'
+  useEffect(() => {
+    if (activeTab === 'Tier Lists') {
+      let active = true;
+      async function fetchUserTierLists() {
+        setTierListsLoading(true);
+        setTierListsError('');
+        try {
+          const response = await fetch('http://localhost:5000/api/tierlists/me', {
+            credentials: 'include',
+          });
+          const data = await response.json();
+          if (!active) return;
+
+          if (response.ok) {
+            setUserTierLists(data.tier_lists || []);
+          } else {
+            setTierListsError(data.error || 'Failed to load your tier lists.');
+          }
+        } catch (err) {
+          if (active) setTierListsError('Could not connect to server.');
+        } finally {
+          if (active) setTierListsLoading(false);
+        }
+      }
+      void fetchUserTierLists();
       return () => { active = false; };
     }
   }, [activeTab]);
@@ -844,7 +879,27 @@ export default function Profile({
         {activeTab === 'Tier Lists' && (
           <div className="profile-section">
             <h2>Tier Lists</h2>
-            <p>Tier lists created by this user will appear here.</p>
+            {tierListsLoading && <p>Loading your tier lists...</p>}
+            {tierListsError && <p role="alert" className="error-msg">{tierListsError}</p>}
+
+            {!tierListsLoading && !tierListsError && userTierLists.length === 0 ? (
+              <p>You haven't created any tier lists yet.</p>
+            ) : (
+              userTierLists.map((tierList) => (
+                <article
+                  className="profile-post-card"
+                  key={tierList.id}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => navigate('/tierlist', { state: { tierList } })}
+                >
+                  <h3>{tierList.title}</h3>
+                  <span>{tierList.is_public ? 'Public' : 'Private'}</span>
+                  <span className="post-date">
+                    Created on: {new Date(tierList.created_at).toLocaleDateString()}
+                  </span>
+                </article>
+              ))
+            )}
           </div>
         )}
 
