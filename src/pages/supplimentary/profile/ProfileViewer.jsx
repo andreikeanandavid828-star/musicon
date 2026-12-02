@@ -1,11 +1,9 @@
-
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
-/**
- * Displays another user's public profile.
- * Editing and account-specific controls are intentionally excluded.
- */
+const FRIENDS_API = 'http://localhost:5000/api/friends';
+
+/** Displays another user's public profile. */
 export default function ProfileViewer() {
   const { userId } = useParams();
 
@@ -13,6 +11,10 @@ export default function ProfileViewer() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('Overview');
+
+  const [friendship, setFriendship] = useState({ status: 'loading', requestId: null });
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendError, setFriendError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,6 +59,126 @@ export default function ProfileViewer() {
 
     return () => controller.abort();
   }, [userId]);
+
+  // Find whether the visitor and this profile have an existing relationship.
+  useEffect(() => {
+    if (!profile) return;
+
+    const controller = new AbortController();
+    setFriendship({ status: 'loading', requestId: null });
+    setFriendError('');
+
+    async function loadFriendship() {
+      try {
+        const options = { credentials: 'include', signal: controller.signal };
+        const [requestsResponse, friendsResponse, meResponse] = await Promise.all([
+          fetch(`${FRIENDS_API}/requests`, options),
+          fetch(`${FRIENDS_API}/`, options),
+          fetch('http://localhost:5000/profile/me', options),
+        ]);
+
+        if (requestsResponse.status === 401 || friendsResponse.status === 401) {
+          if (!controller.signal.aborted) {
+            setFriendship({ status: 'guest', requestId: null });
+          }
+          return;
+        }
+
+        if (!requestsResponse.ok || !friendsResponse.ok) {
+          throw new Error('Could not load friendship status.');
+        }
+
+        const [requests, friends] = await Promise.all([
+          requestsResponse.json(),
+          friendsResponse.json(),
+        ]);
+        const myProfile = meResponse.ok
+          ? await meResponse.json().catch(() => ({}))
+          : {};
+
+        let next = { status: 'none', requestId: null };
+
+        if (myProfile.profile?.username === profile.username) {
+          next = { status: 'self', requestId: null };
+        } else if (Array.isArray(friends.friends) &&
+                   friends.friends.some((friend) => friend.id === userId)) {
+          next = { status: 'friends', requestId: null };
+        } else {
+          const outgoing = (requests.outgoing || []).find(
+            (item) => item.receiver_id === userId
+          );
+          const incoming = (requests.incoming || []).find(
+            (item) => item.sender_id === userId
+          );
+
+          if (outgoing) {
+            next = { status: 'outgoing', requestId: outgoing.id };
+          } else if (incoming) {
+            next = { status: 'incoming', requestId: incoming.id };
+          }
+        }
+
+        if (!controller.signal.aborted) setFriendship(next);
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setFriendship({ status: 'unavailable', requestId: null });
+          setFriendError(err.message || 'Could not load friendship status.');
+        }
+      }
+    }
+
+    void loadFriendship();
+    return () => controller.abort();
+  }, [userId, profile?.username]);
+
+  async function handleFriendAction(action) {
+    const requestId = friendship.requestId;
+    const actions = {
+      send: {
+        method: 'POST',
+        url: `${FRIENDS_API}/request`,
+        body: JSON.stringify({ receiver_id: userId }),
+      },
+      accept: { method: 'PUT', url: `${FRIENDS_API}/request/${requestId}/accept` },
+      decline: { method: 'DELETE', url: `${FRIENDS_API}/request/${requestId}/decline` },
+      cancel: { method: 'DELETE', url: `${FRIENDS_API}/request/${requestId}/cancel` },
+      remove: { method: 'DELETE', url: `${FRIENDS_API}/${userId}` },
+    };
+
+    const selected = actions[action];
+    if (!selected) return;
+
+    setFriendBusy(true);
+    setFriendError('');
+
+    try {
+      const response = await fetch(selected.url, {
+        method: selected.method,
+        credentials: 'include',
+        ...(selected.body && {
+          headers: { 'Content-Type': 'application/json' },
+          body: selected.body,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not update friendship.');
+      }
+
+      if (action === 'send') {
+        setFriendship({ status: 'outgoing', requestId: data.request?.id });
+      } else if (action === 'accept') {
+        setFriendship({ status: 'friends', requestId: null });
+      } else {
+        setFriendship({ status: 'none', requestId: null });
+      }
+    } catch (err) {
+      setFriendError(err.message || 'Could not update friendship.');
+    } finally {
+      setFriendBusy(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -140,6 +262,68 @@ export default function ProfileViewer() {
           )}
 
           <p className="profile-bio">{profile.bio}</p>
+
+          <div className="profile-actions">
+            {friendship.status === 'guest' && (
+              <Link className="button button--secondary" to="/login">
+                Log in to add friend
+              </Link>
+            )}
+            {friendship.status === 'none' && (
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={friendBusy}
+                onClick={() => handleFriendAction('send')}
+              >
+                Add Friend
+              </button>
+            )}
+            {friendship.status === 'outgoing' && (
+              <>
+                <span>Request Sent</span>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={friendBusy}
+                  onClick={() => handleFriendAction('cancel')}
+                >
+                  Cancel Request
+                </button>
+              </>
+            )}
+            {friendship.status === 'incoming' && (
+              <>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={friendBusy}
+                  onClick={() => handleFriendAction('accept')}
+                >
+                  Accept Request
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={friendBusy}
+                  onClick={() => handleFriendAction('decline')}
+                >
+                  Decline
+                </button>
+              </>
+            )}
+            {friendship.status === 'friends' && (
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={friendBusy}
+                onClick={() => handleFriendAction('remove')}
+              >
+                Remove Friend
+              </button>
+            )}
+          </div>
+          {friendError && <p role="alert">{friendError}</p>}
         </div>
 
         <section className="profile-stats">

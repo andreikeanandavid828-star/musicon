@@ -328,12 +328,7 @@ def get_friend_requests():
 
         incoming = (
             client.table("friend_requests")
-            .select(
-                "id, sender_id, receiver_id, "
-                "status, created_at, "
-                "sender:users!friend_requests_sender_fkey"
-                "(id, username)"
-            )
+            .select("id, sender_id, receiver_id, status, created_at")
             .eq("receiver_id", user_id)
             .eq("status", "pending")
             .order("created_at", desc=True)
@@ -342,12 +337,7 @@ def get_friend_requests():
 
         outgoing = (
             client.table("friend_requests")
-            .select(
-                "id, sender_id, receiver_id, "
-                "status, created_at, "
-                "receiver:users!friend_requests_receiver_fkey"
-                "(id, username)"
-            )
+            .select("id, sender_id, receiver_id, status, created_at")
             .eq("sender_id", user_id)
             .eq("status", "pending")
             .order("created_at", desc=True)
