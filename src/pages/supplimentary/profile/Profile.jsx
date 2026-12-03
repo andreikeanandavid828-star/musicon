@@ -379,6 +379,11 @@ export default function Profile({
   const [postsLoading, setPostsLoading] = useState(false);
   const [postsError, setPostsError] = useState('');
 
+  // Friends list
+  const [friends, setFriends] = useState([]);
+  const [friendsLoading, setFriendsLoading] = useState(false);
+  const [friendsError, setFriendsError] = useState('');
+
   // Tier lists state for the Tier Lists tab
   const [userTierLists, setUserTierLists] = useState([]);
   const [tierListsLoading, setTierListsLoading] = useState(false);
@@ -423,6 +428,67 @@ export default function Profile({
     void loadProfile();
     return () => { active = false; };
   }, []);
+
+  // Load the user's accepted friendships.
+  useEffect(() => {
+    if (!profile?.username) return;
+
+    let active = true;
+
+    async function loadFriends() {
+      setFriendsLoading(true);
+      setFriendsError('');
+
+      try {
+        const response = await fetch(
+          'http://localhost:5000/api/friends/',
+          { credentials: 'include' }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load friends.');
+        }
+
+        const friendsWithPictures = await Promise.all(
+          (data.friends || []).map(async (friend) => {
+            try {
+              const profileResponse = await fetch(
+                `http://localhost:5000/profile/users/${encodeURIComponent(friend.id)}`
+              );
+
+              if (!profileResponse.ok) return friend;
+
+              const profileData = await profileResponse.json();
+
+              return {
+                ...friend,
+                profilePicture: profileData.profile?.profilePicture || null,
+              };
+            } catch {
+              return friend;
+            }
+          })
+        );
+
+        if (active) {
+          setFriends(friendsWithPictures);
+        }
+      } catch (err) {
+        if (active) {
+          setFriendsError(err.message || 'Could not load friends.');
+        }
+      } finally {
+        if (active) setFriendsLoading(false);
+      }
+    }
+
+    void loadFriends();
+
+    return () => { active = false; };
+  }, [profile?.username, activeTab]);
+
 
   // Fetch user forum posts when the active tab is switched to 'Posts'
   useEffect(() => {
@@ -486,8 +552,8 @@ export default function Profile({
 
   const isOwnProfile = true;
 
-  const tabs = ['Overview', 'Ratings', 'Tier Lists', 'Posts', 'Playlists'];
-
+  const tabs = ['Overview', 'Friends', 'Ratings', 'Tier Lists', 'Posts', 'Playlists'];
+  
   if (profile?.isArtist) {
     tabs.push('Music');
   }
@@ -819,7 +885,7 @@ export default function Profile({
           </div>
 
           <div className="profile-stat">
-            <strong>{profile.friends}</strong>
+            <strong>{friendsError ? '—' : friends.length}</strong>
             <span>Friends</span>
           </div>
 
@@ -927,6 +993,65 @@ export default function Profile({
                   </span>
                 </article>
               ))
+            )}
+          </div>
+        )}
+
+        {activeTab === 'Friends' && (
+          <div className="profile-section">
+            <h2>My Friends</h2>
+
+            {friendsLoading && <p>Loading friends...</p>}
+
+            {friendsError && (
+              <p role="alert">{friendsError}</p>
+            )}
+
+            {!friendsLoading && !friendsError && friends.length === 0 && (
+              <p>You haven't added any friends yet.</p>
+            )}
+
+            {!friendsLoading && !friendsError && friends.length > 0 && (
+              <div className="profile-actions">
+                {friends.map((friend) => (
+                  <Link
+                    key={friend.id}
+                    to={`/users/${friend.id}`}
+                    className="button button--secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}
+                  >
+                    {friend.profilePicture ? (
+                      <img
+                        src={friend.profilePicture}
+                        alt=""
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          objectFit: 'cover',
+                        }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          display: 'inline-grid',
+                          placeItems: 'center',
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          background: 'var(--accent)',
+                          color: 'var(--accent-on)',
+                          fontWeight: 'bold',
+                        }}
+                      >
+                        {friend.username?.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span>{friend.username}</span>
+                  </Link>
+                ))}
+              </div>
             )}
           </div>
         )}
