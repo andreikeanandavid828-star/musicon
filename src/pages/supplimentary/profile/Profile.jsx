@@ -383,6 +383,10 @@ export default function Profile({
   const [friends, setFriends] = useState([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
   const [friendsError, setFriendsError] = useState('');
+  const [showFriends, setShowFriends] = useState(false);
+  const [friendsPrivacyLoading, setFriendsPrivacyLoading] = useState(true);
+  const [friendsPrivacySaving, setFriendsPrivacySaving] = useState(false);
+  const [friendsPrivacyError, setFriendsPrivacyError] = useState('');
 
   // Tier lists state for the Tier Lists tab
   const [userTierLists, setUserTierLists] = useState([]);
@@ -428,6 +432,65 @@ export default function Profile({
     void loadProfile();
     return () => { active = false; };
   }, []);
+
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadFriendsPrivacy() {
+      try {
+        const response = await fetch(
+          'http://localhost:5000/api/friends/privacy',
+          { credentials: 'include' }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load privacy setting.');
+        }
+
+        if (active) setShowFriends(data.show_friends);
+      } catch (error) {
+        if (active) setFriendsPrivacyError(error.message);
+      } finally {
+        if (active) setFriendsPrivacyLoading(false);
+      }
+    }
+
+    void loadFriendsPrivacy();
+    return () => { active = false; };
+  }, []);
+
+  async function changeFriendsPrivacy(event) {
+    const visible = event.target.checked;
+    setFriendsPrivacySaving(true);
+    setFriendsPrivacyError('');
+
+    try {
+      const response = await fetch(
+        'http://localhost:5000/api/friends/privacy',
+        {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ show_friends: visible }),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not save privacy setting.');
+      }
+
+      setShowFriends(data.show_friends);
+    } catch (error) {
+      setFriendsPrivacyError(error.message);
+    } finally {
+      setFriendsPrivacySaving(false);
+    }
+  }
 
   // Load the user's accepted friendships.
   useEffect(() => {
@@ -1000,6 +1063,19 @@ export default function Profile({
         {activeTab === 'Friends' && (
           <div className="profile-section">
             <h2>My Friends</h2>
+            <label className="profile-location-checkbox">
+            <input
+              type="checkbox"
+              checked={showFriends}
+              disabled={friendsPrivacyLoading || friendsPrivacySaving || !!friendsPrivacyError}
+              onChange={changeFriendsPrivacy}
+            />
+            Show my friends list on my public profile
+            </label>
+
+            {friendsPrivacyError && (
+              <p role="alert">{friendsPrivacyError}</p>
+            )}
 
             {friendsLoading && <p>Loading friends...</p>}
 
@@ -1159,6 +1235,31 @@ export default function Profile({
                       : 'Location hidden from other users.'}
                   </p>
                 </div>
+
+                <div className="profile-location-setting">
+                  <h3>Friends list privacy</h3>
+
+                  <label className="profile-location-checkbox">
+                    <input
+                      type="checkbox"
+                      checked={showFriends}
+                      disabled={friendsPrivacyLoading || friendsPrivacySaving}
+                      onChange={changeFriendsPrivacy}
+                    />
+                    Show my friends list on my public profile
+                  </label>
+
+                  <p className="profile-location-help">
+                    {showFriends
+                      ? 'Other users can see your friends list.'
+                      : 'Your friends list is hidden from other users.'}
+                  </p>
+
+                  {friendsPrivacyError && (
+                    <p role="alert">{friendsPrivacyError}</p>
+                  )}
+                </div>
+
               </div>
 
               <div className="profile-image-setting">

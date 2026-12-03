@@ -15,7 +15,7 @@ from uuid import UUID
 
 from flask import Blueprint, request, jsonify
 from supabase import create_client
-from utility import get_authenticated_user
+from utility import get_authenticated_user, supabase
 
 friends_bp = Blueprint("friends", __name__)
 
@@ -465,3 +465,80 @@ def remove_friend(friend_id):
         return jsonify({
             "error": "Failed to remove friend"
         }), 500
+
+
+# Retrieve another user's friends based on their privacy settings.
+@friends_bp.route("/user/<user_id>", methods=["GET"])
+def get_user_friends(user_id):
+    user_id = valid_uuid(user_id)
+
+    if not user_id:
+        return jsonify({"error": "Invalid user ID"}), 400
+
+    try:
+        client = get_friend_client()
+
+        if not client:
+            client = create_client(
+                os.environ["SUPABASE_URL"],
+                os.environ["SUPABASE_PUBLISHABLE_KEY"]
+            )
+
+        result = client.rpc(
+            "get_friend_summary",
+            {"target_user": user_id}
+        ).execute()
+
+        return jsonify(result.data), 200
+
+    except Exception as error:
+        print("GET USER FRIENDS ERROR:", error)
+        return jsonify({"error": "Could not load friends"}), 500
+
+
+# Read or update the logged-in user's friends-list visibility.
+@friends_bp.route("/privacy", methods=["GET", "PATCH"])
+def friends_privacy():
+    user = get_authenticated_user()
+
+    if not user:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    try:
+        if request.method == "GET":
+            result = (
+                supabase.table("profiles")
+                .select("show_friends")
+                .eq("user_id", str(user.id))
+                .maybe_single()
+                .execute()
+            )
+
+            if not result.data:
+                return jsonify({"error": "Profile not found"}), 404
+
+            return jsonify({
+                "show_friends": result.data["show_friends"]
+            }), 200
+
+        data = request.get_json(silent=True) or {}
+        visible = data.get("show_friends")
+
+        if not isinstance(visible, bool):
+            return jsonify({"error": "Expected true or false"}), 400
+
+        result = (
+            supabase.table("profiles")
+            .update({"show_friends": visible})
+            .eq("user_id", str(user.id))
+            .execute()
+        )
+
+        if not result.data:
+            return jsonify({"error": "Profile not found"}), 404
+
+        return jsonify({"show_friends": visible}), 200
+
+    except Exception as error:
+        print("FRIENDS PRIVACY ERROR:", error)
+        return jsonify({"error": "Could not update friends privacy"}), 500

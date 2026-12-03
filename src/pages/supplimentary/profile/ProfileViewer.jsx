@@ -15,6 +15,12 @@ export default function ProfileViewer() {
   const [friendship, setFriendship] = useState({ status: 'loading', requestId: null });
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendError, setFriendError] = useState('');
+  const [friendsSummary, setFriendsSummary] = useState({
+    count: null,
+    canView: false,
+    friends: [],
+  });
+  const [friendsListError, setFriendsListError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,6 +137,69 @@ export default function ProfileViewer() {
     return () => controller.abort();
   }, [userId, profile?.username]);
 
+
+  useEffect(() => {
+    if (!profile) return;
+
+    const controller = new AbortController();
+
+    async function loadPublicFriends() {
+      setFriendsListError('');
+
+      try {
+        const response = await fetch(
+          `${FRIENDS_API}/user/${encodeURIComponent(userId)}`,
+          {
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load friends.');
+        }
+
+        const friendsWithPictures = await Promise.all(
+          (data.friends || []).map(async (friend) => {
+            try {
+              const pictureResponse = await fetch(
+                `http://localhost:5000/profile/users/${encodeURIComponent(friend.id)}`,
+                { signal: controller.signal }
+              );
+
+              if (!pictureResponse.ok) return friend;
+
+              const pictureData = await pictureResponse.json();
+
+              return {
+                ...friend,
+                profilePicture: pictureData.profile?.profilePicture || null,
+              };
+            } catch {
+              return friend;
+            }
+          })
+        );
+
+        if (!controller.signal.aborted) {
+          setFriendsSummary({
+            ...data,
+            friends: friendsWithPictures,
+          });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setFriendsListError(error.message);
+        }
+      }
+    }
+
+    void loadPublicFriends();
+    return () => controller.abort();
+  }, [userId, profile?.username, friendship.status]);
+
   async function handleFriendAction(action) {
     const requestId = friendship.requestId;
     const actions = {
@@ -198,7 +267,7 @@ export default function ProfileViewer() {
     );
   }
 
-  const tabs = ['Overview', 'Ratings', 'Tier Lists', 'Posts', 'Playlists'];
+  const tabs = ['Overview', 'Friends', 'Ratings', 'Tier Lists', 'Posts', 'Playlists'];
 
   if (profile.isArtist) {
     tabs.push('Music');
@@ -207,7 +276,7 @@ export default function ProfileViewer() {
   const stats = [
     ['Followers', profile.followers],
     ['Following', profile.following],
-    ['Friends', profile.friends],
+    ['Friends', friendsListError ? '—' : (friendsSummary.count ?? profile.friends)],
     ['Ratings', profile.ratings],
     ['Tier Lists', profile.tierLists],
     ['Posts', profile.posts],
@@ -353,12 +422,73 @@ export default function ProfileViewer() {
         ))}
       </nav>
 
+      
       <section className="profile-content">
-        <div className="profile-section">
-          <h2>{activeTab === 'Music' ? 'Uploaded Music' : activeTab}</h2>
-          <p>{sectionDescriptions[activeTab]}</p>
-        </div>
+        {activeTab === 'Friends' ? (
+          <div className="profile-section">
+            <h2>Friends</h2>
+
+            {friendsListError ? (
+              <p role="alert">{friendsListError}</p>
+            ) : !friendsSummary.canView ? (
+              <p>This user's friends list is private.</p>
+            ) : friendsSummary.friends.length === 0 ? (
+              <p>No friends yet.</p>
+            ) : (
+              <div className="profile-actions">
+                {friendsSummary.friends.map((friend) => (
+                  <Link
+                    key={friend.id}
+                    to={`/users/${friend.id}`}
+                    className="button button--secondary"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    {friend.profilePicture ? (
+                      <img
+                        src={friend.profilePicture}
+                        alt=""
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          objectFit: 'cover',
+                        }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          display: 'inline-grid',
+                          placeItems: 'center',
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          background: 'var(--accent)',
+                          color: 'var(--accent-on)',
+                          fontWeight: 'bold',
+                        }}
+                      >
+                        {friend.username?.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span>{friend.username}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="profile-section">
+            <h2>{activeTab === 'Music' ? 'Uploaded Music' : activeTab}</h2>
+            <p>{sectionDescriptions[activeTab]}</p>
+          </div>
+        )}
       </section>
+
     </main>
   );
 }
