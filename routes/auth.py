@@ -9,6 +9,8 @@ Handles user registration, login, logout,
 and password recovery using Flask and Supabase.
 """
 
+from urllib import response
+
 from flask import Blueprint, request, jsonify
 from utility import supabase, create_supabase_client
 
@@ -108,12 +110,21 @@ def login():
                 "user_id": auth_response.user.id,
             })
 
+            
             flask_response.set_cookie(
                 "supabase-auth-token",
                 auth_response.session.access_token,
                 httponly=True,
                 samesite="Lax"
             )
+
+            flask_response.set_cookie(
+                "supabase-refresh-token",
+                auth_response.session.refresh_token,
+                httponly=True,
+                samesite="Lax"
+            )
+
 
             return flask_response, 200
 
@@ -141,7 +152,10 @@ def logout():
 
     try:
         response = jsonify({"message": "Logout successful"})
-        response.set_cookie("supabase-auth-token", "", expires=0, httponly=True)
+
+        response.delete_cookie("supabase-auth-token")
+        response.delete_cookie("supabase-refresh-token")
+        
         return response, 200
     except Exception as e:
         print("LOGOUT ERROR:", e)

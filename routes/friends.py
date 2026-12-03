@@ -13,7 +13,7 @@ import os
 from datetime import datetime, timezone
 from uuid import UUID
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 from supabase import create_client
 from utility import get_authenticated_user, supabase
 
@@ -33,7 +33,7 @@ def get_friend_client():
     Creates a request-scoped Supabase client using
     the authenticated user's JWT so RLS applies.
     """
-    token = request.cookies.get("supabase-auth-token")
+    token = getattr(g, "auth_access_token", None) or request.cookies.get("supabase-auth-token")
 
     if not token:
         header = request.headers.get("Authorization", "")
