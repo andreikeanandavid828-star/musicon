@@ -6,13 +6,43 @@ const API = 'http://localhost:5000';
 
 export default function Notifications() {
   const { pathname, hash } = useLocation();
+
   const [incoming, setIncoming] = useState([]);
+  const [accepted, setAccepted] = useState([]);
+  const [readAccepted, setReadAccepted] = useState([]);
+  const [storageKey, setStorageKey] = useState('');
+
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const unreadAccepted = accepted.filter(
+    (request) => !readAccepted.includes(request.id)
+  );
+
+  const notificationCount = incoming.length + unreadAccepted.length;
+
   useEffect(() => {
     let active = true;
+
+    async function getUsername(request, userId) {
+      try {
+        const response = await fetch(
+          `${API}/profile/users/${encodeURIComponent(userId)}`
+        );
+
+        if (!response.ok) throw new Error('Profile unavailable');
+
+        const data = await response.json();
+
+        return {
+          ...request,
+          username: data.profile?.username || 'Someone',
+        };
+      } catch {
+        return { ...request, username: 'Someone' };
+      }
+    }
 
     async function loadNotifications() {
       try {
@@ -26,35 +56,43 @@ export default function Notifications() {
           throw new Error(data.error || 'Could not load notifications.');
         }
 
-        const requests = await Promise.all(
-          (data.incoming || []).map(async (request) => {
-            if (request.sender?.username) {
-              return { ...request, username: request.sender.username };
-            }
+        const acceptedData = data.accepted || [];
 
-            try {
-              const result = await fetch(
-                `${API}/profile/users/${encodeURIComponent(request.sender_id)}`
-              );
+        const [incomingRequests, acceptedRequests] = await Promise.all([
+          Promise.all(
+            (data.incoming || []).map((request) =>
+              getUsername(request, request.sender_id)
+            )
+          ),
+          Promise.all(
+            acceptedData.map((request) =>
+              getUsername(request, request.receiver_id)
+            )
+          ),
+        ]);
 
-              if (!result.ok) {
-                throw new Error('Profile unavailable');
-              }
+        // Remember which acceptance notifications have been read.
+        const accountId = acceptedData[0]?.sender_id;
+        const key = accountId
+          ? `musicon-read-acceptances-${accountId}`
+          : '';
 
-              const user = await result.json();
+        let savedRead = [];
 
-              return {
-                ...request,
-                username: user.profile?.username || 'Someone',
-              };
-            } catch {
-              return { ...request, username: 'Someone' };
-            }
-          })
-        );
+        if (key) {
+          try {
+            const saved = JSON.parse(localStorage.getItem(key) || '[]');
+            if (Array.isArray(saved)) savedRead = saved;
+          } catch {
+            savedRead = [];
+          }
+        }
 
         if (active) {
-          setIncoming(requests);
+          setIncoming(incomingRequests);
+          setAccepted(acceptedRequests);
+          setReadAccepted(savedRead);
+          setStorageKey(key);
           setError('');
         }
       } catch (err) {
@@ -78,13 +116,39 @@ export default function Notifications() {
     };
   }, [pathname, hash]);
 
+  function markAcceptedRead(requestId) {
+    setReadAccepted((current) => {
+      if (current.includes(requestId)) return current;
+
+      const updated = [...current, requestId];
+
+      if (storageKey) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(updated));
+        } catch {
+          // The notification still updates in this session.
+        }
+      }
+
+      return updated;
+    });
+  }
+
+  const cardStyle = {
+    padding: '12px',
+    marginBottom: '8px',
+    border: '1px solid var(--border)',
+    borderRadius: '10px',
+    background: 'var(--control-bg)',
+  };
+
   return (
     <div style={{ position: 'relative', display: 'inline-flex' }}>
       <button
         type="button"
         className="button button--secondary"
         onClick={() => setOpen((current) => !current)}
-        aria-label={`Notifications, ${incoming.length} pending`}
+        aria-label={`Notifications, ${notificationCount} new`}
         aria-expanded={open}
         title="Notifications"
         style={{
@@ -95,7 +159,7 @@ export default function Notifications() {
       >
         <span aria-hidden="true">🔔</span>
 
-        {incoming.length > 0 && (
+        {notificationCount > 0 && (
           <span
             style={{
               background: 'var(--accent)',
@@ -106,7 +170,7 @@ export default function Notifications() {
               fontWeight: 'bold',
             }}
           >
-            {incoming.length}
+            {notificationCount}
           </span>
         )}
       </button>
@@ -131,27 +195,22 @@ export default function Notifications() {
             textAlign: 'left',
           }}
         >
-          <h3
-            style={{
-              margin: '0 0 14px',
-              color: 'var(--heading)',
-            }}
-          >
+          <h3 style={{ margin: '0 0 14px', color: 'var(--heading)' }}>
             Notifications
           </h3>
 
           {loading && <p>Loading notifications...</p>}
-
           {error && <p role="alert">{error}</p>}
 
-          {!loading && !error && incoming.length === 0 && (
+          {!loading && !error && notificationCount === 0 && (
             <p style={{ color: 'var(--muted)' }}>
               No new notifications.
             </p>
           )}
 
-          {!loading && incoming.length > 0 && (
-            <section>
+          {/* Incoming friend requests */}
+          {incoming.length > 0 && (
+            <section style={{ marginBottom: '16px' }}>
               <h4 style={{ margin: '0 0 10px' }}>
                 Friend Requests
               </h4>
@@ -162,9 +221,8 @@ export default function Notifications() {
                   to="/profile#friends"
                   onClick={() => setOpen(false)}
                   style={{
+                    ...cardStyle,
                     display: 'block',
-                    padding: '12px 0',
-                    borderTop: '1px solid var(--border)',
                     color: 'var(--text)',
                     textDecoration: 'none',
                   }}
@@ -178,12 +236,69 @@ export default function Notifications() {
                     style={{
                       fontSize: '12px',
                       color: 'var(--muted)',
-                      marginTop: '4px',
+                      marginTop: '5px',
                     }}
                   >
                     View in Friends
                   </div>
                 </Link>
+              ))}
+            </section>
+          )}
+
+          {/* Accepted friend requests */}
+          {unreadAccepted.length > 0 && (
+            <section>
+              <h4 style={{ margin: '0 0 10px' }}>
+                Friend Request Accepted 🎉
+              </h4>
+
+              {unreadAccepted.map((request) => (
+                <div key={request.id} style={cardStyle}>
+                  <Link
+                    to={`/users/${request.receiver_id}`}
+                    onClick={() => {
+                      markAcceptedRead(request.id);
+                      setOpen(false);
+                    }}
+                    style={{
+                      display: 'block',
+                      color: 'var(--text)',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    <strong style={{ color: 'var(--accent)' }}>
+                      {request.username}
+                    </strong>
+                    {' accepted your friend request!'}
+
+                    <div
+                      style={{
+                        fontSize: '12px',
+                        color: 'var(--muted)',
+                        marginTop: '5px',
+                      }}
+                    >
+                      View their profile
+                    </div>
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => markAcceptedRead(request.id)}
+                    style={{
+                      marginTop: '10px',
+                      border: 'none',
+                      background: 'transparent',
+                      color: 'var(--accent)',
+                      cursor: 'pointer',
+                      padding: 0,
+                      fontSize: '12px',
+                    }}
+                  >
+                    Mark as read
+                  </button>
+                </div>
               ))}
             </section>
           )}

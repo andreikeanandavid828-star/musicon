@@ -344,10 +344,23 @@ def get_friend_requests():
             .execute()
         )
 
+        
+        # Accepted requests sent by this user.
+        accepted = (
+            client.table("friend_requests")
+            .select("id, sender_id, receiver_id, status, updated_at")
+            .eq("sender_id", user_id)
+            .eq("status", "accepted")
+            .order("updated_at", desc=True)
+            .execute()
+        )
+
         return jsonify({
             "incoming": incoming.data or [],
-            "outgoing": outgoing.data or []
+            "outgoing": outgoing.data or [],
+            "accepted": accepted.data or []
         }), 200
+
 
     except Exception as error:
         print("GET FRIEND REQUESTS ERROR:", error)
