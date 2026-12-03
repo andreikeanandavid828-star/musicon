@@ -330,8 +330,24 @@ function AppShell() {
         <Route path="/songs/:songId" element={<IndividualSong />} />
         <Route path="/artists/:artistId" element={<IndividualArtist />} />
         <Route path="/artists/by-name/:artistName" element={<IndividualArtist />} />
-        <Route path="/tierlist"element={<Tierlist isAuthenticated={authStatus === 'authenticated'} />}/>
-        <Route path="/tierlist/:tierListId"element={<Tierlist isAuthenticated={authStatus === 'authenticated'} />}/>
+        <Route
+          path="/tierlist"
+          element={
+            <Tierlist
+              isAuthenticated={authStatus === 'authenticated'}
+              userId={currentUserId}
+            />
+          }
+        />
+        <Route
+          path="/tierlist/:tierListId"
+          element={
+            <Tierlist
+              isAuthenticated={authStatus === 'authenticated'}
+              userId={currentUserId}
+            />
+          }
+        />
         <Route path="/forum" element={<Forum />} />
         <Route path="/forum/posts/:postId" element={<PostDetail />} /> {/* <--- Add this line */}
         <Route

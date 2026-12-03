@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import Button from '../../Button.jsx';
-import { songs as availableSongs } from '../../gather_music/songs.jsx';
 import SongArtwork from '../../gather_music/SongArtwork.jsx';
+import { getGenreCover } from '../../gather_music/genreCovers.js';
 
 /**
  * @fileoverview Implements the interactive song tier-list editor and public browser.
@@ -28,7 +28,20 @@ const emptyTierList = () => ({
     neutral: [],
 });
 
-export default function TierList({ isAuthenticated = false }) {
+function TierListArtwork({ song, className }) {
+    const album = Array.isArray(song.albums) ? song.albums[0] : song.albums;
+    const coverUrl = getGenreCover(song) || song.cover_image_url || album?.cover_image_url;
+
+    return coverUrl ? (
+        <div className={`song-artwork ${className}`} aria-hidden="true">
+            <img src={coverUrl} alt="" />
+        </div>
+    ) : (
+        <SongArtwork song={song} className={className} />
+    );
+}
+
+export default function TierList({ isAuthenticated = false, userId = null }) {
     const location = useLocation();
     const { tierListId } = useParams();
 
@@ -41,6 +54,16 @@ export default function TierList({ isAuthenticated = false }) {
 
     const [tiers, setTiers] = useState(emptyTierList);
     const [isSongPickerOpen, setIsSongPickerOpen] = useState(false);
+    const [savedSongs, setSavedSongs] = useState([]);
+    const [isLoadingSavedSongs, setIsLoadingSavedSongs] = useState(false);
+    const [savedSongsError, setSavedSongsError] = useState('');
+    const [songSearch, setSongSearch] = useState('');
+    const [songSearchPage, setSongSearchPage] = useState(1);
+    const [searchResults, setSearchResults] = useState([]);
+    const [searchTotalPages, setSearchTotalPages] = useState(0);
+    const [hasNextSearchPage, setHasNextSearchPage] = useState(false);
+    const [isSearchingSongs, setIsSearchingSongs] = useState(false);
+    const [songSearchError, setSongSearchError] = useState('');
     const [listTitle, setListTitle] = useState(DEFAULT_TIER_LIST_TITLE);
     const [titleDraft, setTitleDraft] = useState(DEFAULT_TIER_LIST_TITLE);
     const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -101,6 +124,125 @@ export default function TierList({ isAuthenticated = false }) {
         if (isSongPickerOpen && !dialog.open) dialog.showModal();
         if (!isSongPickerOpen && dialog.open) dialog.close();
     }, [isSongPickerOpen]);
+
+    useEffect(() => {
+        if (!isSongPickerOpen) return undefined;
+
+        if (!isAuthenticated) {
+            setSavedSongs([]);
+            setSavedSongsError('');
+            setIsLoadingSavedSongs(false);
+            return undefined;
+        }
+
+        if (!userId) {
+            setSavedSongs([]);
+            setSavedSongsError('Your account could not be loaded. Please retry the session check.');
+            setIsLoadingSavedSongs(false);
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        setIsLoadingSavedSongs(true);
+        setSavedSongsError('');
+
+        async function fetchSavedSongs() {
+            try {
+                const loadedSongs = [];
+                let page = 1;
+                let hasNextPage = true;
+
+                while (hasNextPage) {
+                    const params = new URLSearchParams({
+                        user_id: userId,
+                        page: String(page),
+                    });
+                    const response = await fetch(
+                        `http://localhost:5000/api/library/userSongs?${params.toString()}`,
+                        { credentials: 'include', signal: controller.signal },
+                    );
+                    const data = await response.json();
+                    if (!response.ok) {
+                        throw new Error(data.error || 'Unable to load saved songs.');
+                    }
+
+                    if (Array.isArray(data.songs)) loadedSongs.push(...data.songs);
+                    hasNextPage = typeof data.has_next === 'boolean'
+                        ? data.has_next
+                        : Number(data.total_pages) > page;
+                    page += 1;
+                }
+
+                setSavedSongs(loadedSongs);
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    setSavedSongs([]);
+                    setSavedSongsError(error.message || 'Unable to load saved songs.');
+                }
+            } finally {
+                if (!controller.signal.aborted) setIsLoadingSavedSongs(false);
+            }
+        }
+
+        void fetchSavedSongs();
+        return () => controller.abort();
+    }, [isAuthenticated, isSongPickerOpen, userId]);
+
+    useEffect(() => {
+        const query = songSearch.trim();
+        if (!isSongPickerOpen || !query) {
+            setSearchResults([]);
+            setSearchTotalPages(0);
+            setHasNextSearchPage(false);
+            setSongSearchError('');
+            setIsSearchingSongs(false);
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        setSearchResults([]);
+        setSearchTotalPages(0);
+        setHasNextSearchPage(false);
+        setSongSearchError('');
+        setIsSearchingSongs(true);
+
+        async function searchSongs() {
+            try {
+                const params = new URLSearchParams({
+                    q: query,
+                    page: String(songSearchPage),
+                });
+                const response = await fetch(
+                    `http://localhost:5000/api/search/songs?${params.toString()}`,
+                    { signal: controller.signal },
+                );
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Unable to search songs.');
+                }
+
+                setSearchResults(Array.isArray(data.songs) ? data.songs.slice(0, 20) : []);
+                setSearchTotalPages(Number.isInteger(data.total_pages) ? data.total_pages : 0);
+                setHasNextSearchPage(
+                    typeof data.has_next === 'boolean'
+                        ? data.has_next
+                        : Number(data.total_pages) > songSearchPage,
+                );
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    setSearchResults([]);
+                    setSearchTotalPages(0);
+                    setHasNextSearchPage(false);
+                    setSongSearchError(error.message || 'Unable to search songs.');
+                }
+            } finally {
+                if (!controller.signal.aborted) setIsSearchingSongs(false);
+            }
+        }
+
+        void searchSongs();
+        return () => controller.abort();
+    }, [isSongPickerOpen, songSearch, songSearchPage]);
 
     async function loadPublicTierLists() {
         setFeedError('');
@@ -223,6 +365,36 @@ export default function TierList({ isAuthenticated = false }) {
         }
     }
 
+    function renderSongPickerResult(song) {
+        const isAdded = addedSongIds.has(song.id);
+        const album = Array.isArray(song.albums) ? song.albums[0] : song.albums;
+        const coverUrl = getGenreCover(song) || song.cover_image_url || album?.cover_image_url;
+
+        return (
+            <li className="search-page__song tierlist-song-picker__result" key={song.id}>
+                <div className="tierlist-song-picker__result-main">
+                    <div className="song-artwork album-cover search-page__artwork">
+                        {coverUrl && <img src={coverUrl} alt="" />}
+                    </div>
+                    <span className="search-page__song-copy">
+                        <span className="album-songs__title">{song.title}</span>
+                        <span className="album-songs__artist">
+                            {song.artist_name || song.artist || 'Unknown artist'}
+                        </span>
+                    </span>
+                </div>
+                <button
+                    className="tierlist-song-picker__add"
+                    type="button"
+                    disabled={isAdded}
+                    onClick={() => addSong(song)}
+                >
+                    {isAdded ? 'Added' : 'Add'}
+                </button>
+            </li>
+        );
+    }
+
     function addSong(song) {
         if (addedSongIds.has(song.id)) return;
 
@@ -235,10 +407,21 @@ export default function TierList({ isAuthenticated = false }) {
                     catalogId: song.id,
                     title: song.title,
                     src: song.src,
+                    genre: song.genre,
+                    albums: song.albums,
+                    cover_image_url: song.cover_image_url,
+                    artist: song.artist,
+                    artist_name: song.artist_name,
                 },
             ],
         }));
+        closeSongPicker();
+    }
+
+    function closeSongPicker() {
         setIsSongPickerOpen(false);
+        setSongSearch('');
+        setSongSearchPage(1);
     }
 
     function moveSong(event, destination) {
@@ -408,7 +591,7 @@ export default function TierList({ isAuthenticated = false }) {
                                                 role="img"
                                                 key={song.id}
                                             >
-                                                <SongArtwork song={song} className="tierlist-song__artwork" />
+                                                <TierListArtwork song={song} className="tierlist-song__artwork" />
                                             </div>
                                         ))}
                                     </div>
@@ -525,7 +708,7 @@ export default function TierList({ isAuthenticated = false }) {
                                             key={song.id}
                                             onDragStart={(event) => event.dataTransfer.setData('text/plain', song.id)}
                                         >
-                                            <SongArtwork song={song} className="tierlist-song__artwork" />
+                                            <TierListArtwork song={song} className="tierlist-song__artwork" />
                                         </div>
                                     ))}
                                 </div>
@@ -548,7 +731,7 @@ export default function TierList({ isAuthenticated = false }) {
                                     key={song.id}
                                     onDragStart={(event) => event.dataTransfer.setData('text/plain', song.id)}
                                 >
-                                    <SongArtwork song={song} className="tierlist-song__artwork" />
+                                    <TierListArtwork song={song} className="tierlist-song__artwork" />
                                 </div>
                             ))}
                         </div>
@@ -567,43 +750,89 @@ export default function TierList({ isAuthenticated = false }) {
                 ref={songPickerRef}
                 className="tierlist-song-picker"
                 aria-labelledby="tierlist-song-picker-title"
-                onClose={() => setIsSongPickerOpen(false)}
+                onClose={closeSongPicker}
             >
                 <div className="tierlist-song-picker__header">
                     <div>
                         <h2 id="tierlist-song-picker-title">Choose a song</h2>
-                        <p>Select a song to add it to your tier list.</p>
+                        <p>Choose from your saved songs or search for another song.</p>
                     </div>
                     <Button
                         type="button"
                         aria-label="Close song picker"
-                        onClick={() => setIsSongPickerOpen(false)}
+                        onClick={closeSongPicker}
                     >
                         Close
                     </Button>
                 </div>
-                <div className="tierlist-song-picker__list">
-                    {availableSongs.map((song) => {
-                        const isAdded = addedSongIds.has(song.id);
-
-                        return (
+                <div className="tierlist-song-picker__body">
+                    <label className="tierlist-song-picker__search">
+                        <span className="visually-hidden">Search songs</span>
+                        <input
+                            className="form-input"
+                            type="search"
+                            value={songSearch}
+                            placeholder="Search songs..."
+                            onChange={(event) => {
+                                setSongSearch(event.target.value);
+                                setSongSearchPage(1);
+                            }}
+                        />
+                    </label>
+                    <p className="tierlist-song-picker__section-title">
+                        {songSearch.trim() ? 'Search results' : 'Your saved songs'}
+                    </p>
+                    {songSearch.trim() ? (
+                        isSearchingSongs ? (
+                            <p className="home-empty" role="status">Searching songs…</p>
+                        ) : songSearchError ? (
+                            <p className="search-page__error" role="alert">{songSearchError}</p>
+                        ) : searchResults.length === 0 ? (
+                            <p className="home-empty">No songs found.</p>
+                        ) : (
+                            <ul className="album-songs tierlist-song-picker__results" aria-label="Song search results">
+                                {searchResults.map((song) => renderSongPickerResult(song))}
+                            </ul>
+                        )
+                    ) : isLoadingSavedSongs ? (
+                        <p className="home-empty" role="status">Loading your saved songs…</p>
+                    ) : savedSongsError ? (
+                        <p className="search-page__error" role="alert">{savedSongsError}</p>
+                    ) : !isAuthenticated ? (
+                        <p className="home-empty">
+                            Log in to see your saved songs. You can still search for songs above.
+                        </p>
+                    ) : savedSongs.length === 0 ? (
+                        <p className="home-empty">You have no saved songs yet. Search for songs above.</p>
+                    ) : (
+                        <ul className="album-songs tierlist-song-picker__results" aria-label="Your saved songs">
+                            {savedSongs.map((song) => renderSongPickerResult(song))}
+                        </ul>
+                    )}
+                    {songSearch.trim() && searchResults.length > 0 && (
+                        <nav className="search-page__pagination" aria-label="Song search pagination">
                             <button
-                                className="tierlist-song-picker__option"
+                                className="search-page__pagination-button"
                                 type="button"
-                                key={song.id}
-                                disabled={isAdded}
-                                onClick={() => addSong(song)}
+                                disabled={songSearchPage <= 1 || isSearchingSongs}
+                                onClick={() => setSongSearchPage((page) => page - 1)}
                             >
-                                <span className="tierlist-song-picker__title">
-                                    <SongArtwork song={song} className="song-artwork--picker" />
-                                    <span>{song.title}</span>
-                                </span>
-                                <span className="tierlist-song-picker__status">
-                                    {isAdded ? 'Added' : 'Add to tier list'}
-                                </span>
+                                Previous
                             </button>
-                        );
-                    })}
+                            <span aria-live="polite">
+                                Page {songSearchPage}
+                                {searchTotalPages > 0 ? ` of ${searchTotalPages}` : ''}
+                            </span>
+                            <button
+                                className="search-page__pagination-button"
+                                type="button"
+                                disabled={!hasNextSearchPage || isSearchingSongs}
+                                onClick={() => setSongSearchPage((page) => page + 1)}
+                            >
+                                Next
+                            </button>
+                        </nav>
+                    )}
                 </div>
             </dialog>
         </main>
