@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 /**
  * @fileoverview Displays the signed-in user's profile menu and logout action.
@@ -9,22 +9,13 @@ import { Link, useNavigate } from 'react-router-dom';
  * @date 2026-10-20
  */
 
-/**
- * Loads the current profile and displays a menu with profile navigation and
- * the supplied logout action.
- *
- * @param {Object} props - Profile menu callbacks.
- * @param {Function} props.onLogout - Performs the application's logout flow.
- * @returns {React.JSX.Element} The profile menu trigger and dropdown.
- */
-export default function ProfileButton({ onLogout }) {
+export default function ProfileButton({ onLogout, onPersonalize }) {
   const [profile, setProfile] = useState(null);
   const [open, setOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
-  const navigate = useNavigate();
 
   // Retrieve the logged-in user's profile information.
   const refreshProfile = useCallback(async () => {
@@ -88,11 +79,10 @@ export default function ProfileButton({ onLogout }) {
     setOpen((current) => !current);
   }
 
+  // Open the personalization popup without changing pages.
   function openPersonalize() {
     setOpen(false);
-    navigate('/profile', {
-      state: { openPersonalize: true },
-    });
+    onPersonalize();
   }
 
   return (

@@ -28,6 +28,7 @@ import { songs } from './gather_music/songs.jsx';
 import Button from './Button.jsx';
 import { DEFAULT_PALETTE, readPalette, readDefaultMode, savePalette, saveDefaultMode } from './pages/supplimentary/profile/Appearance.js';
 import Notifications from './Notifications.jsx';
+import PersonalizeModal from './pages/supplimentary/profile/PersonalizeModal.jsx';
 
 /**
  * @fileoverview Defines the top-level application shell, shared music and
@@ -69,6 +70,7 @@ function AppShell() {
   const [paletteId, setPaletteId] = useState(readPalette);
   const [defaultMode, setDefaultMode] = useState(readDefaultMode);
   const [isDarkMode, setIsDarkMode] = useState(true);
+  const [showPersonalize, setShowPersonalize] = useState(false);
 
   /**
    * Saves the selected palette and updates the current session's palette.
@@ -164,6 +166,7 @@ function AppShell() {
       // Show the guest site in Original Musicon / Light without deleting preferences.
       setIsDarkMode(true);
       setAuthStatus('guest');
+      setShowPersonalize(false);
       navigate('/');
     } catch {
       setAuthError('Could not log out. Please try again.');
@@ -267,7 +270,10 @@ function AppShell() {
             {authStatus === 'authenticated' && (
               <>
                 <Notifications />
-                <ProfileButton onLogout={handleLogout} />
+                <ProfileButton
+                  onLogout={handleLogout}
+                  onPersonalize={() => setShowPersonalize(true)}
+                />
               </>
             )}
             {authStatus === 'checking' && <span role="status">Checking session…</span>}
@@ -378,6 +384,19 @@ function AppShell() {
           onSongEnded={() => handleTrackNavigation(1)}
         />
       )}
+
+
+      {authStatus === 'authenticated' && showPersonalize && (
+        <PersonalizeModal
+          onClose={() => setShowPersonalize(false)}
+          paletteId={paletteId}
+          defaultMode={defaultMode}
+          currentMode={isDarkMode ? 'dark' : 'light'}
+          onPaletteChange={changePalette}
+          onDefaultModeChange={changeDefaultMode}
+        />
+      )}
+
     </div>
   );
 }
