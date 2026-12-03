@@ -28,12 +28,13 @@ const emptyTierList = () => ({
     neutral: [],
 });
 
-export default function TierList() {
+export default function TierList({ isAuthenticated = false }) {
     const location = useLocation();
     const { tierListId } = useParams();
 
     // View modes: 'menu' | 'editor' | 'public-feed' | 'public-view'
     const [viewMode, setViewMode] = useState('menu');
+    const [feedSource, setFeedSource] = useState('public'); // 'public' | 'favorites'
     const [publicLists, setPublicLists] = useState([]);
     const [selectedPublicList, setSelectedPublicList] = useState(null);
     const [feedError, setFeedError] = useState('');
@@ -103,6 +104,7 @@ export default function TierList() {
 
     async function loadPublicTierLists() {
         setFeedError('');
+        setFeedSource('public');
         try {
             const response = await fetch('http://localhost:5000/api/tierlists', {
                 credentials: 'include',
@@ -114,6 +116,54 @@ export default function TierList() {
         } catch (err) {
             setFeedError(err.message || 'Could not load public tier lists.');
             setViewMode('public-feed');
+        }
+    }
+
+    async function loadFavoriteTierLists() {
+        setFeedError('');
+        setFeedSource('favorites');
+        try {
+            const response = await fetch('http://localhost:5000/api/tierlists/favorites', {
+                credentials: 'include',
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Failed to load favorite tier lists');
+            setPublicLists(data.tier_lists || []);
+            setViewMode('public-feed');
+        } catch (err) {
+            setFeedError(err.message || 'Could not load favorite tier lists.');
+            setViewMode('public-feed');
+        }
+    }
+
+    async function toggleFavorite(targetId) {
+        if (!isAuthenticated) return;
+        try {
+            const response = await fetch(`http://localhost:5000/api/tierlists/${targetId}/favorite`, {
+                method: 'POST',
+                credentials: 'include',
+            });
+            const data = await response.json();
+            if (!response.ok) return;
+
+            const nextFavorited = Boolean(data.favorited);
+
+            setPublicLists((current) => {
+                if (feedSource === 'favorites' && !nextFavorited) {
+                    return current.filter((item) => item.id !== targetId);
+                }
+                return current.map((item) =>
+                    item.id === targetId ? { ...item, is_favorited: nextFavorited } : item,
+                );
+            });
+
+            setSelectedPublicList((current) =>
+                current && current.id === targetId
+                    ? { ...current, is_favorited: nextFavorited }
+                    : current,
+            );
+        } catch {
+            // Keep existing state on network error
         }
     }
 
@@ -214,6 +264,32 @@ export default function TierList() {
         });
     }
 
+    function renderStarButton(item) {
+        if (!isAuthenticated) return null;
+
+        return (
+            <button
+                type="button"
+                className="tierlist-favorite-star"
+                aria-label={item.is_favorited ? 'Remove from favorites' : 'Add to favorites'}
+                aria-pressed={Boolean(item.is_favorited)}
+                style={{
+                    background: 'transparent',
+                    border: 'none',
+                    fontSize: '1.35rem',
+                    cursor: 'pointer',
+                    color: item.is_favorited ? '#f5b700' : 'inherit',
+                }}
+                onClick={(event) => {
+                    event.stopPropagation();
+                    void toggleFavorite(item.id);
+                }}
+            >
+                {item.is_favorited ? '★' : '☆'}
+            </button>
+        );
+    }
+
     return (
         <main className="tierlist-page">
             <h1>Tier List</h1>
@@ -235,37 +311,56 @@ export default function TierList() {
                             New Tier List
                         </Button>
                         <Button onClick={loadPublicTierLists}>Find a Public Tier List</Button>
+                        {isAuthenticated && (
+                            <Button onClick={loadFavoriteTierLists}>Favorites</Button>
+                        )}
                     </div>
                 </section>
             )}
 
             {viewMode === 'public-feed' && (
-                <section className="tierlist-feed" aria-label="Public tier lists">
+                <section className="tierlist-feed" aria-label="Tier list feed">
                     <div className="tierlist-titlebar">
-                        <h2>Public Tier Lists</h2>
+                        <h2>
+                            {feedSource === 'favorites' ? 'Favorite Tier Lists' : 'Public Tier Lists'}
+                        </h2>
                         <Button type="button" onClick={() => setViewMode('menu')}>← Back</Button>
                     </div>
 
                     {feedError && <p role="alert" className="error-msg">{feedError}</p>}
 
                     {publicLists.length === 0 ? (
-                        <p>No public tier lists yet. Create and share one to be the first!</p>
+                        <p>
+                            {feedSource === 'favorites'
+                                ? 'No favorite tier lists yet. Click the star on a public tier list to save it!'
+                                : 'No public tier lists yet. Create and share one to be the first!'}
+                        </p>
                     ) : (
                         <div className="forum-list">
                             {publicLists.map((item) => (
                                 <article
                                     key={item.id}
                                     className="forum-post"
-                                    style={{ cursor: 'pointer', padding: '16px', marginBottom: '12px' }}
+                                    style={{
+                                        cursor: 'pointer',
+                                        padding: '16px',
+                                        marginBottom: '12px',
+                                        display: 'flex',
+                                        justifyContent: 'space-between',
+                                        alignItems: 'center',
+                                    }}
                                     onClick={() => {
                                         setSelectedPublicList(item);
                                         setViewMode('public-view');
                                     }}
                                 >
-                                    <h3>{item.title}</h3>
-                                    <span className="forum-post-meta">
-                                        Created by {item.users?.username || 'Anonymous'}
-                                    </span>
+                                    <div>
+                                        <h3>{item.title}</h3>
+                                        <span className="forum-post-meta">
+                                            Created by {item.users?.username || 'Anonymous'}
+                                        </span>
+                                    </div>
+                                    {renderStarButton(item)}
                                 </article>
                             ))}
                         </div>
@@ -282,7 +377,19 @@ export default function TierList() {
                                 Created by {selectedPublicList.users?.username || 'Anonymous'}
                             </span>
                         </div>
-                        <Button type="button" onClick={loadPublicTierLists}>← Back to Public Lists</Button>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                            {renderStarButton(selectedPublicList)}
+                            <Button
+                                type="button"
+                                onClick={
+                                    feedSource === 'favorites'
+                                        ? loadFavoriteTierLists
+                                        : loadPublicTierLists
+                                }
+                            >
+                                ← Back to {feedSource === 'favorites' ? 'Favorites' : 'Public Lists'}
+                            </Button>
+                        </div>
                     </div>
 
                     <div className="tierlist-rows">

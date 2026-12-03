@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 
 const FRIENDS_API = 'http://localhost:5000/api/friends';
 
 /** Displays another user's public profile. */
 export default function ProfileViewer() {
   const { userId } = useParams();
+  const navigate = useNavigate();
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -105,7 +106,10 @@ export default function ProfileViewer() {
         let next = { status: 'none', requestId: null };
 
         if (myProfile.profile?.username === profile.username) {
-          next = { status: 'self', requestId: null };
+          if (!controller.signal.aborted) {
+            navigate('/profile', { replace: true });
+          }
+          return;
         } else if (Array.isArray(friends.friends) &&
                    friends.friends.some((friend) => friend.id === userId)) {
           next = { status: 'friends', requestId: null };
@@ -135,7 +139,7 @@ export default function ProfileViewer() {
 
     void loadFriendship();
     return () => controller.abort();
-  }, [userId, profile?.username]);
+  }, [userId, profile?.username, navigate]);
 
 
   useEffect(() => {
@@ -291,9 +295,27 @@ export default function ProfileViewer() {
     Music: 'Uploaded music will appear here in a future update.',
   };
 
-  return (
-    <main className="profile-page">
-      <section className="profile-hero">
+  
+return (
+  <main className="profile-page">
+    <button
+      type="button"
+      className="profile-back-link"
+      onClick={() => navigate(-1)}
+      style={{
+        background: 'none',
+        border: 'none',
+        padding: 0,
+        cursor: 'pointer',
+        font: 'inherit',
+        color: 'var(--accent)',
+      }}
+    >
+      ← Go Back
+    </button>
+
+    <section className="profile-hero">
+
         <div className="profile-banner">
           {profile.bannerPicture && (
             <img src={profile.bannerPicture} alt="" />

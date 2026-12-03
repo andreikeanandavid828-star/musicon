@@ -137,7 +137,7 @@ export default function Home({
         </div>
         {albums.length === 0 ? (
           <p className="home-empty">
-            No playlists yet. <Link to="/albums">Create one in Albums</Link>.
+            No playlists yet. <Link to="/library">Create one in Library</Link>.
           </p>
         ) : (
           <ul className="home-card-row" aria-label="Playlists">

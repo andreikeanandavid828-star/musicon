@@ -28,17 +28,21 @@ function getSongGenres(genre) {
  */
 export function getGenreCover(song, selectedGenre = 'all') {
   const songGenres = getSongGenres(song?.genre);
-  const genre = selectedGenre === 'all'
-    ? songGenres[0]
-    : songGenres.find(
+  const genres = selectedGenre === 'all'
+    ? songGenres
+    : songGenres.filter(
       (songGenre) => songGenre.toLocaleLowerCase() === selectedGenre.toLocaleLowerCase(),
     );
-  if (!genre) return null;
 
-  let genreKey = genre.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
-  if (['dance', 'electronic', 'edm'].includes(genreKey)) {
-    genreKey = 'danceelectronic';
+  for (const genre of genres) {
+    let genreKey = genre.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    if (['dance', 'electronic', 'edm'].includes(genreKey)) {
+      genreKey = 'danceelectronic';
+    }
+
+    const coverUrl = genreCovers[genreKey];
+    if (coverUrl) return coverUrl;
   }
 
-  return genreCovers[genreKey] || null;
+  return null;
 }
