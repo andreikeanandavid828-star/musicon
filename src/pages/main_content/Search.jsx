@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getGenreCover } from '../../gather_music/genreCovers.js';
 import { getArtistProfileCover } from '../../gather_music/artistProfileCovers.js';
+import { fetchAllLibrarySongs } from '../../libraryApi.js';
 import SongListItem from './SongListItem.jsx';
 
 const COMMON_GENRE_ORDER = ['Pop', 'R&B', 'Hip Hop', 'Dance/Electronic', 'Rock'];
@@ -146,30 +147,8 @@ export default function Search({ authStatus = 'guest', userId = null }) {
 
     async function fetchSavedSongIds() {
       try {
-        const savedIds = new Set();
-        let page = 1;
-        let hasNextPage = true;
-
-        while (hasNextPage) {
-          const params = new URLSearchParams({
-            user_id: userId,
-            page: String(page),
-          });
-          const response = await fetch(
-            `http://localhost:5000/api/library/userSongs?${params.toString()}`,
-            { credentials: 'include', signal: controller.signal },
-          );
-          const data = await response.json();
-          if (!response.ok) {
-            throw new Error(data.error || 'Unable to load saved songs.');
-          }
-
-          (data.songs || []).forEach((song) => savedIds.add(song.id));
-          hasNextPage = data.has_next === true;
-          page += 1;
-        }
-
-        setSavedSongIds(savedIds);
+        const savedSongs = await fetchAllLibrarySongs(userId, controller.signal);
+        setSavedSongIds(new Set(savedSongs.map((song) => song.id)));
       } catch (error) {
         if (error.name !== 'AbortError') {
           setLibraryError(error.message || 'Unable to load saved songs.');
