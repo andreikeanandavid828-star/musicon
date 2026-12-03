@@ -1,23 +1,45 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import SongArtwork from '../../gather_music/SongArtwork.jsx';
 import { getGenreCover } from '../../gather_music/genreCovers.js';
+import { songs as originalSongs } from '../../gather_music/songs.jsx';
+
+const SAMPLE_RATING_DISTRIBUTION = [
+  { stars: 1, percentage: 12 },
+  { stars: 2, percentage: 8 },
+  { stars: 3, percentage: 10 },
+  { stars: 4, percentage: 24 },
+  { stars: 5, percentage: 46 },
+];
 
 /**
- * Displays database song details for a selected search result.
+ * Displays details for a selected search result or local catalog song.
  *
  * @param {Object} props - Optional song data for rendering this page directly.
- * @param {Object|null} [props.song] - Song record matching the search API shape.
+ * @param {Object|null} [props.song] - Song record matching the search API or home catalog shape.
  * @returns {React.JSX.Element} The song detail page.
  */
 export default function IndividualSong({ song: providedSong = null }) {
   const { songId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [rating, setRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
   const stateSong = location.state?.song;
-  const song = providedSong || (stateSong?.id === songId ? stateSong : null);
+  const originalSong = originalSongs.find((catalogSong) => catalogSong.id === songId);
+  const song = providedSong || (stateSong?.id === songId ? stateSong : originalSong);
+  const displayedRating = hoverRating || rating;
+  const artistName = song?.artist_name
+    || song?.artist
+    || (originalSong?.id === song?.id ? 'Musicon Originals' : 'Unknown artist');
   const album = Array.isArray(song?.albums) ? song.albums[0] : song?.albums;
   const searchCoverUrl = stateSong?.id === songId ? location.state?.coverUrl : null;
   const coverUrl = searchCoverUrl || getGenreCover(song) || album?.cover_image_url;
+
+  useEffect(() => {
+    setRating(0);
+    setHoverRating(0);
+  }, [songId]);
 
   function handleBack() {
     navigate(location.state?.from ? -1 : '/search');
@@ -37,19 +59,84 @@ export default function IndividualSong({ song: providedSong = null }) {
         <p className="home-empty" role="status">Song information is unavailable.</p>
       ) : (
         <article className="individual-song">
-          {coverUrl && (
-            <img
-              className="individual-song__cover"
-              src={coverUrl}
-              alt=""
-            />
-          )}
-          {!coverUrl && (
-            <SongArtwork
-              song={song}
-              className="individual-song__artwork"
-            />
-          )}
+          <div className="individual-song__media">
+            {coverUrl ? (
+              <img
+                className="individual-song__cover"
+                src={coverUrl}
+                alt=""
+              />
+            ) : (
+              <SongArtwork
+                song={song}
+                className="individual-song__artwork"
+              />
+            )}
+            <section className="song-rating" aria-label="Rate this song">
+              <fieldset
+                className="rating"
+                data-rating={displayedRating}
+                onMouseLeave={() => setHoverRating(0)}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setHoverRating(0);
+                  }
+                }}
+              >
+                <legend className="visually-hidden">Your rating</legend>
+                {Array.from({ length: 5 }, (_, index) => index + 1).map((value) => (
+                  <span className="rating__option" key={value}>
+                    <input
+                      id={`song-rating-${value}`}
+                      type="radio"
+                      name={`song-rating-${songId}`}
+                      value={value}
+                      checked={rating === value}
+                      onChange={() => setRating(value)}
+                      onFocus={() => setHoverRating(value)}
+                    />
+                    <label
+                      className={[
+                        'rating__star',
+                        value <= displayedRating ? 'rating__star--active' : '',
+                      ].filter(Boolean).join(' ')}
+                      htmlFor={`song-rating-${value}`}
+                      onMouseEnter={() => setHoverRating(value)}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m12 2.4 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.4Z" />
+                      </svg>
+                    </label>
+                  </span>
+                ))}
+              </fieldset>
+              <div
+                className="rating-distribution"
+                role="list"
+                aria-label="Sample rating distribution"
+              >
+                {SAMPLE_RATING_DISTRIBUTION.map(({ stars, percentage }) => (
+                  <div
+                    className="rating-distribution__item"
+                    key={stars}
+                    role="listitem"
+                    aria-label={`${stars} ${stars === 1 ? 'star' : 'stars'}: ${percentage}% sample ratings`}
+                  >
+                    <span className="rating-distribution__track" aria-hidden="true">
+                      <span
+                        className="rating-distribution__bar"
+                        style={{ height: `${percentage}%` }}
+                      />
+                    </span>
+                    <span className="rating-distribution__percentage">{percentage}%</span>
+                  </div>
+                ))}
+              </div>
+              <p className="song-rating__status" aria-live="polite">
+                {rating ? `Your rating: ${rating} out of 5` : 'Select a star to rate'}
+              </p>
+            </section>
+          </div>
           <div className="individual-song__details">
             <p className="individual-song__eyebrow">Song</p>
             <h1>{song.title || 'Untitled song'}</h1>
@@ -57,14 +144,14 @@ export default function IndividualSong({ song: providedSong = null }) {
               {song.artist_name ? (
                 <Link
                   className="individual-song__artist-link"
-                  to={`/artists/by-name/${encodeURIComponent(song.artist_name)}`}
+                  to={`/artists/by-name/${encodeURIComponent(artistName)}`}
                   state={{
                     from: `${location.pathname}${location.search}`,
                   }}
                 >
-                  {song.artist_name}
+                  {artistName}
                 </Link>
-              ) : 'Unknown artist'}
+              ) : artistName}
             </p>
             <dl className="individual-song__metadata">
               {album?.title && (

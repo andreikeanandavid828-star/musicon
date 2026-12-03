@@ -218,6 +218,7 @@ def get_my_profile():
             user_response.data,
             profile_response.data
         )
+        profile_data["id"] = str(user.id)
         profile_data["posts"] = total_posts
 
         return jsonify({"profile": profile_data}), 200

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getGenreCover } from '../../gather_music/genreCovers.js';
 import { getArtistProfileCover } from '../../gather_music/artistProfileCovers.js';
+import SongListItem from './SongListItem.jsx';
 
 const COMMON_GENRE_ORDER = ['Pop', 'R&B', 'Hip Hop', 'Dance/Electronic', 'Rock'];
 const PAGINATION_WINDOW_SIZE = 10;
@@ -44,9 +45,12 @@ function formatGenreLabel(genre) {
  *
  * @returns {React.JSX.Element} Search results and loading/error states.
  */
-export default function Search() {
+export default function Search({ authStatus = 'guest', userId = null }) {
   const [songs, setSongs] = useState([]);
   const [artists, setArtists] = useState([]);
+  const [savedSongIds, setSavedSongIds] = useState(new Set());
+  const [pendingSaveIds, setPendingSaveIds] = useState(new Set());
+  const [libraryError, setLibraryError] = useState('');
   const [activeResultType, setActiveResultType] = useState('songs');
   const [isLoadingSongs, setIsLoadingSongs] = useState(false);
   const [isLoadingArtists, setIsLoadingArtists] = useState(false);
@@ -130,6 +134,52 @@ export default function Search() {
     void fetchSongs();
     return () => controller.abort();
   }, [query, currentPage]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !userId) {
+      setSavedSongIds(new Set());
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setLibraryError('');
+
+    async function fetchSavedSongIds() {
+      try {
+        const savedIds = new Set();
+        let page = 1;
+        let hasNextPage = true;
+
+        while (hasNextPage) {
+          const params = new URLSearchParams({
+            user_id: userId,
+            page: String(page),
+          });
+          const response = await fetch(
+            `http://localhost:5000/api/library/userSongs?${params.toString()}`,
+            { credentials: 'include', signal: controller.signal },
+          );
+          const data = await response.json();
+          if (!response.ok) {
+            throw new Error(data.error || 'Unable to load saved songs.');
+          }
+
+          (data.songs || []).forEach((song) => savedIds.add(song.id));
+          hasNextPage = data.has_next === true;
+          page += 1;
+        }
+
+        setSavedSongIds(savedIds);
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setLibraryError(error.message || 'Unable to load saved songs.');
+        }
+      }
+    }
+
+    void fetchSavedSongIds();
+    return () => controller.abort();
+  }, [authStatus, userId]);
 
   useEffect(() => {
     if (!query) {
@@ -231,6 +281,43 @@ export default function Search() {
   const isLoading = activeResultType === 'songs' ? isLoadingSongs : isLoadingArtists;
   const searchError = activeResultType === 'songs' ? songError : artistError;
   const resultCount = activeResultType === 'songs' ? filteredSongs.length : artists.length;
+
+  async function saveSong(song) {
+    if (authStatus !== 'authenticated') {
+      setLibraryError('You need to be logged in to save songs to your library.');
+      return;
+    }
+    if (!userId) {
+      setLibraryError('Your account could not be loaded. Please retry the session check.');
+      return;
+    }
+
+    setLibraryError('');
+    setPendingSaveIds((currentIds) => new Set(currentIds).add(song.id));
+
+    try {
+      const response = await fetch('http://localhost:5000/api/library/userSongs', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: userId, song_id: song.id }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Unable to save this song.');
+      }
+
+      setSavedSongIds((currentIds) => new Set(currentIds).add(song.id));
+    } catch (error) {
+      setLibraryError(error.message || 'Unable to save this song.');
+    } finally {
+      setPendingSaveIds((currentIds) => {
+        const nextIds = new Set(currentIds);
+        nextIds.delete(song.id);
+        return nextIds;
+      });
+    }
+  }
 
   function renderPagination(position) {
     if (!query) return null;
@@ -373,6 +460,12 @@ export default function Search() {
           </p>
         )}
         {searchError && <p className="search-page__error" role="alert">{searchError}</p>}
+        {libraryError && (
+          <p className="search-page__error" role="alert">
+            {libraryError}
+            {authStatus === 'guest' && <> <Link to="/login">Log in</Link>.</>}
+          </p>
+        )}
         {!isLoading && !searchError && query && resultCount === 0 && (
           <p className="home-empty">
             {activeResultType === 'songs' ? 'No songs found.' : 'No artists found.'}
@@ -385,25 +478,14 @@ export default function Search() {
                 || song.albums?.cover_image_url;
 
               return (
-                <li className="search-page__song" key={song.id}>
-                  <Link
-                    className="search-page__song-link"
-                    to={`/songs/${encodeURIComponent(song.id)}`}
-                    state={{
-                      song,
-                      coverUrl,
-                      from: `${location.pathname}${location.search}`,
-                    }}
-                  >
-                    <div className="song-artwork album-cover search-page__artwork">
-                      {coverUrl && <img src={coverUrl} alt="" />}
-                    </div>
-                    <span className="album-songs__title">{song.title}</span>
-                    <span className="album-songs__artist">
-                      {song.artist_name || 'Unknown artist'}
-                    </span>
-                  </Link>
-                </li>
+                <SongListItem
+                  key={song.id}
+                  song={song}
+                  coverUrl={coverUrl}
+                  isSaved={savedSongIds.has(song.id)}
+                  isPending={pendingSaveIds.has(song.id)}
+                  onSave={saveSong}
+                />
               );
             })}
           </ul>

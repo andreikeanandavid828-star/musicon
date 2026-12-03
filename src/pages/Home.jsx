@@ -65,7 +65,12 @@ export default function Home({
     <main className="home-page">
       <h1>Musicon</h1>
       <section className="home-section" aria-labelledby="home-songs-heading">
-        <h2 id="home-songs-heading">Songs</h2>
+        <div className="home-section__heading home-section__heading--songs">
+          <div>
+            <h2 id="home-songs-heading">Musicon Originals</h2>
+            <p className="home-section__subtitle">Listen Now!</p>
+          </div>
+        </div>
         {songs.length === 0 ? (
           <p className="home-empty">No songs available yet.</p>
         ) : (
@@ -84,17 +89,30 @@ export default function Home({
               {songs.map((song) => (
                 <li className="home-card" key={song.id}>
                   <button
-                    className="home-card__button"
+                    className="home-card__play"
                     type="button"
                     disabled={!song.src}
-                    aria-label={`Play ${song.title}${song.artist ? ` by ${song.artist}` : ''}`}
+                    aria-label={`Play ${song.title} by ${song.artist || 'Musicon Originals'}`}
                     aria-pressed={selectedSong?.id === song.id}
                     onClick={() => onSelectSong(song)}
                   >
                     <SongArtwork song={song} className="home-card__artwork" />
-                    <span className="home-card__title">{song.title}</span>
-                    {song.artist && <span className="home-card__subtitle">{song.artist}</span>}
+                    <span className="home-card__play-icon" aria-hidden="true">▶</span>
                   </button>
+                  <Link
+                    className="home-card__song-link home-card__title"
+                    to={`/songs/${encodeURIComponent(song.id)}`}
+                    state={{ song, from: '/' }}
+                  >
+                    {song.title}
+                  </Link>
+                  <Link
+                    className="home-card__song-link home-card__subtitle"
+                    to={`/artists/by-name/${encodeURIComponent(song.artist || 'Musicon Originals')}`}
+                    state={{ from: '/' }}
+                  >
+                    {song.artist || 'Musicon Originals'}
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -119,7 +137,7 @@ export default function Home({
         </div>
         {albums.length === 0 ? (
           <p className="home-empty">
-            No playlists yet. <Link to="/albums">Create one in Albums</Link>.
+            No playlists yet. <Link to="/library">Create one in Library</Link>.
           </p>
         ) : (
           <ul className="home-card-row" aria-label="Playlists">
