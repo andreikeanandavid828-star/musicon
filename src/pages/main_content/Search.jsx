@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getGenreCover } from '../../gather_music/genreCovers.js';
 import { getArtistProfileCover } from '../../gather_music/artistProfileCovers.js';
-import { fetchAllLibrarySongs } from '../../libraryApi.js';
+import { addLibrarySong, fetchAllLibrarySongs } from '../../libraryApi.js';
 import SongListItem from './SongListItem.jsx';
 
 const COMMON_GENRE_ORDER = ['Pop', 'R&B', 'Hip Hop', 'Dance/Electronic', 'Rock'];
@@ -275,17 +275,7 @@ export default function Search({ authStatus = 'guest', userId = null }) {
     setPendingSaveIds((currentIds) => new Set(currentIds).add(song.id));
 
     try {
-      const response = await fetch('http://localhost:5000/api/library/userSongs', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: userId, song_id: song.id }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Unable to save this song.');
-      }
-
+      await addLibrarySong(userId, song.id);
       setSavedSongIds((currentIds) => new Set(currentIds).add(song.id));
     } catch (error) {
       setLibraryError(error.message || 'Unable to save this song.');

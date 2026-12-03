@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import HomeButton from './home_buttons/side-bar_buttons/HomeButton.jsx';
-import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import './css/App.css';
 import FooterMusicPlayer from './Footer.jsx';
 import Home from './pages/Home.jsx';
@@ -329,7 +329,10 @@ function AppShell() {
           path="/search"
           element={<Search authStatus={authStatus} userId={currentUserId} />}
         />
-        <Route path="/songs/:songId" element={<IndividualSong />} />
+        <Route
+          path="/songs/:songId"
+          element={<IndividualSong authStatus={authStatus} userId={currentUserId} />}
+        />
         <Route path="/artists/:artistId" element={<IndividualArtist />} />
         <Route path="/artists/by-name/:artistName" element={<IndividualArtist />} />
         <Route path="/tierlist"element={<Tierlist isAuthenticated={authStatus === 'authenticated'} />}/>
@@ -342,14 +345,10 @@ function AppShell() {
             <Library
               authStatus={authStatus}
               userId={currentUserId}
-              showSavedSongs
             />
           }
         />
-        <Route
-          path="/library"
-          element={<Library authStatus={authStatus} userId={currentUserId} />}
-        />
+        <Route path="/library" element={<Navigate to="/library/saved-songs" replace />} />
 
 
         <Route

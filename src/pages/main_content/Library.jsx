@@ -11,7 +11,6 @@ import SongListItem from './SongListItem.jsx';
 export default function Library({
   authStatus = 'checking',
   userId = null,
-  showSavedSongs = false,
 }) {
   const [savedSongs, setSavedSongs] = useState([]);
   const [page, setPage] = useState(1);
@@ -22,7 +21,7 @@ export default function Library({
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    if (!showSavedSongs || authStatus !== 'authenticated' || !userId) return undefined;
+    if (authStatus !== 'authenticated' || !userId) return undefined;
 
     const controller = new AbortController();
     setIsLoading(true);
@@ -56,7 +55,7 @@ export default function Library({
 
     void fetchSavedSongs();
     return () => controller.abort();
-  }, [authStatus, page, refreshKey, showSavedSongs, userId]);
+  }, [authStatus, page, refreshKey, userId]);
 
   async function removeSong(song) {
     setError('');
@@ -95,42 +94,38 @@ export default function Library({
 
   return (
     <main className="library-page">
-      <h1>{showSavedSongs ? 'Saved Songs' : 'Library'}</h1>
-      {showSavedSongs ? (
-        <Link className="library-back-link" to="/library">Back to Library</Link>
-      ) : (
-        <>
-          <p>Songs you add through the search bar will appear in your library.</p>
-          <Link className="library-tile" to="/library/saved-songs">
-            <span className="library-tile__icon" aria-hidden="true">👍</span>
-            <span>Saved Songs</span>
-          </Link>
-        </>
-      )}
+      <h1>Saved Songs</h1>
+      <p>Songs you add through the search bar will appear in your library.</p>
+      {/*
+      <Link className="library-tile" to="/library/saved-songs">
+        <span className="library-tile__icon" aria-hidden="true">👍</span>
+        <span>Saved Songs</span>
+      </Link>
+      */}
 
-      {showSavedSongs && authStatus === 'checking' && (
+      {authStatus === 'checking' && (
         <p className="home-empty" role="status">Checking your session…</p>
       )}
-      {showSavedSongs && authStatus === 'guest' && (
+      {authStatus === 'guest' && (
         <p className="home-empty">
           Log in to view your saved songs. <Link to="/login">Log in</Link>.
         </p>
       )}
-      {showSavedSongs && authStatus === 'error' && (
+      {authStatus === 'error' && (
         <p className="library-error" role="alert">
           Unable to verify your session. Retry the session check and try again.
         </p>
       )}
-      {showSavedSongs && authStatus === 'authenticated' && !userId && (
+      {authStatus === 'authenticated' && !userId && (
         <p className="library-error" role="alert">
           Your account could not be loaded. Please retry the session check.
         </p>
       )}
-      {showSavedSongs && authStatus === 'authenticated' && isLoading && (
+      {authStatus === 'authenticated' && isLoading && (
         <p className="home-empty" role="status">Loading saved songs…</p>
       )}
-      {showSavedSongs && error && <p className="library-error" role="alert">{error}</p>}
-      {showSavedSongs && authStatus === 'authenticated' && !isLoading && !error && (
+      {error && <p className="library-error" role="alert">{error}</p>}
+      {authStatus === 'authenticated' && !isLoading && !error && (
         savedSongs.length > 0 ? (
           <>
             <ul className="album-songs search-page__song-list" aria-label="Saved songs">

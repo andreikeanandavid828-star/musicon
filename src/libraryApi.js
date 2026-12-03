@@ -1,5 +1,19 @@
 const LIBRARY_SONGS_URL = 'http://localhost:5000/api/library/userSongs';
 
+export async function addLibrarySong(userId, songId) {
+  const response = await fetch(LIBRARY_SONGS_URL, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user_id: userId, song_id: songId }),
+  });
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || 'Unable to save this song.');
+  }
+}
+
 export async function fetchAllLibrarySongs(userId, signal) {
   const songs = [];
   let page = 1;

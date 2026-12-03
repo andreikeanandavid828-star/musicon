@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import SongArtwork from '../../gather_music/SongArtwork.jsx';
 import { getGenreCover } from '../../gather_music/genreCovers.js';
 import { songs as originalSongs } from '../../gather_music/songs.jsx';
+import { addLibrarySong, fetchAllLibrarySongs } from '../../libraryApi.js';
 
 const SAMPLE_RATING_DISTRIBUTION = [
   { stars: 1, percentage: 12 },
@@ -19,12 +20,19 @@ const SAMPLE_RATING_DISTRIBUTION = [
  * @param {Object|null} [props.song] - Song record matching the search API or home catalog shape.
  * @returns {React.JSX.Element} The song detail page.
  */
-export default function IndividualSong({ song: providedSong = null }) {
+export default function IndividualSong({
+  song: providedSong = null,
+  authStatus = 'guest',
+  userId = null,
+}) {
   const { songId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
+  const [isSaved, setIsSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [libraryError, setLibraryError] = useState('');
   const stateSong = location.state?.song;
   const originalSong = originalSongs.find((catalogSong) => catalogSong.id === songId);
   const song = providedSong || (stateSong?.id === songId ? stateSong : originalSong);
@@ -41,8 +49,55 @@ export default function IndividualSong({ song: providedSong = null }) {
     setHoverRating(0);
   }, [songId]);
 
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !userId || !song?.id) {
+      setIsSaved(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setIsSaved(false);
+    setLibraryError('');
+
+    async function checkSavedStatus() {
+      try {
+        const savedSongs = await fetchAllLibrarySongs(userId, controller.signal);
+        setIsSaved(savedSongs.some((savedSong) => savedSong.id === song.id));
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setLibraryError(error.message || 'Unable to check saved-song status.');
+        }
+      }
+    }
+
+    void checkSavedStatus();
+    return () => controller.abort();
+  }, [authStatus, song?.id, userId]);
+
   function handleBack() {
     navigate(location.state?.from ? -1 : '/search');
+  }
+
+  async function saveSong() {
+    if (authStatus !== 'authenticated') {
+      setLibraryError('You need to be logged in to save this song.');
+      return;
+    }
+    if (!userId) {
+      setLibraryError('Your account could not be loaded. Please retry the session check.');
+      return;
+    }
+
+    setIsSaving(true);
+    setLibraryError('');
+    try {
+      await addLibrarySong(userId, song.id);
+      setIsSaved(true);
+    } catch (error) {
+      setLibraryError(error.message || 'Unable to save this song.');
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -137,9 +192,27 @@ export default function IndividualSong({ song: providedSong = null }) {
               </p>
             </section>
           </div>
+          <button
+            className={`search-page__bookmark individual-song__bookmark${isSaved ? ' search-page__bookmark--saved' : ''}`}
+            type="button"
+            aria-label={isSaved ? `${song.title} is saved` : `Save ${song.title} to your library`}
+            aria-pressed={isSaved}
+            disabled={isSaved || isSaving}
+            onClick={() => void saveSong()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 3.75h12v17l-6-4-6 4v-17z" />
+            </svg>
+          </button>
           <div className="individual-song__details">
             <p className="individual-song__eyebrow">Song</p>
             <h1>{song.title || 'Untitled song'}</h1>
+            {libraryError && (
+              <p className="individual-song__library-error" role="alert">
+                {libraryError}
+                {authStatus === 'guest' && <> <Link to="/login">Log in</Link>.</>}
+              </p>
+            )}
             <p className="individual-song__artist">
               {song.artist_name ? (
                 <Link
