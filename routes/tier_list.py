@@ -31,6 +31,7 @@ def save_tier_list():
 
         return jsonify({'message': 'Tier list saved successfully', 'tier_list': response.data[0]}), 201
     except Exception as e:
+        print("save_tier_list error:", repr(e), flush=True)
         return jsonify({'error': str(e)}), 500
 
 
@@ -54,6 +55,7 @@ def get_my_tier_lists():
         )
         return jsonify({'tier_lists': response.data}), 200
     except Exception as e:
+        print("get_my_tier_lists error:", repr(e), flush=True)
         return jsonify({'error': str(e)}), 500
 
 
@@ -91,6 +93,7 @@ def get_favorite_tier_lists():
 
         return jsonify({'tier_lists': ordered_lists}), 200
     except Exception as e:
+        print("get_favorite_tier_lists error:", repr(e), flush=True)
         return jsonify({'error': str(e)}), 500
 
 
@@ -131,6 +134,7 @@ def toggle_favorite_tier_list(tier_list_id):
         }).execute()
         return jsonify({'favorited': True, 'tier_list_id': tier_list_id}), 201
     except Exception as e:
+        print("toggle_favorite error:", repr(e), flush=True)
         return jsonify({'error': str(e)}), 500
 
 
@@ -160,6 +164,7 @@ def get_tier_list_detail(tier_list_id):
 
         return jsonify({'tier_list': tier_list}), 200
     except Exception as e:
+        print("get_tier_list_detail error:", repr(e), flush=True)
         return jsonify({'error': str(e)}), 500
 
 
@@ -193,4 +198,5 @@ def get_public_tier_lists():
         enriched = [{**item, 'is_favorited': item['id'] in favorited_ids} for item in lists]
         return jsonify({'tier_lists': enriched}), 200
     except Exception as e:
+        print("get_public_tier_lists error:", repr(e), flush=True)
         return jsonify({'error': str(e)}), 500
