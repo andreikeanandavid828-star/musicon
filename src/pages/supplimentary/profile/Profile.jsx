@@ -1525,6 +1525,8 @@ export default function Profile({
                   />
                   Show this location on my public profile
                 </label>
+               
+
                 <div className="profile-location-preview" aria-live="polite">
                   <strong>Public preview</strong>
                   <p>
@@ -1533,31 +1535,31 @@ export default function Profile({
                       : 'Location hidden from other users.'}
                   </p>
                 </div>
+              </div>
 
-                <div className="profile-location-setting">
-                  <h3>Friends list privacy</h3>
+              {/* Friends List Privacy */}
+              <div className="profile-location-setting">
+                <h3>Friends list privacy</h3>
 
-                  <label className="profile-location-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={showFriends}
-                      disabled={friendsPrivacyLoading || friendsPrivacySaving}
-                      onChange={changeFriendsPrivacy}
-                    />
-                    Show my friends list on my public profile
-                  </label>
+                <label className="profile-location-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={showFriends}
+                    disabled={friendsPrivacyLoading || friendsPrivacySaving}
+                    onChange={changeFriendsPrivacy}
+                  />
+                  Show my friends list on my public profile
+                </label>
 
-                  <p className="profile-location-help">
-                    {showFriends
-                      ? 'Other users can see your friends list.'
-                      : 'Your friends list is hidden from other users.'}
-                  </p>
+                <p className="profile-location-help">
+                  {showFriends
+                    ? 'Other users can see your friends list.'
+                    : 'Your friends list is hidden from other users.'}
+                </p>
 
-                  {friendsPrivacyError && (
-                    <p role="alert">{friendsPrivacyError}</p>
-                  )}
-                </div>
-
+                {friendsPrivacyError && (
+                  <p role="alert">{friendsPrivacyError}</p>
+                )}
               </div>
 
               <div className="profile-image-setting">
