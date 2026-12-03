@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { getGenreCover } from '../../gather_music/genreCovers.js';
 import { getArtistProfileCover } from '../../gather_music/artistProfileCovers.js';
+import { songs as originalSongs } from '../../gather_music/songs.jsx';
 
 /**
  * Displays artist information and links to the artist's songs.
@@ -20,6 +21,8 @@ export default function IndividualArtist() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const artistKey = artistId ? `id:${artistId}` : `name:${artistName}`;
+  const isOriginalsArtist = !artistId
+    && artistName?.toLocaleLowerCase() === 'musicon originals';
 
   useEffect(() => {
     const controller = new AbortController();
@@ -27,6 +30,13 @@ export default function IndividualArtist() {
     setSongs([]);
     setIsLoading(true);
     setError('');
+
+    if (isOriginalsArtist) {
+      setArtist({ id: 'musicon-originals', name: 'Musicon Originals' });
+      setSongs(originalSongs);
+      setIsLoading(false);
+      return () => controller.abort();
+    }
 
     async function fetchArtist() {
       try {
@@ -58,7 +68,7 @@ export default function IndividualArtist() {
 
     void fetchArtist();
     return () => controller.abort();
-  }, [artistKey, artistId, artistName, stateArtist]);
+  }, [artistKey, artistId, artistName, isOriginalsArtist, stateArtist]);
 
   function handleBack() {
     navigate(location.state?.from ? -1 : '/search');

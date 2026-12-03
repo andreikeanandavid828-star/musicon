@@ -21,6 +21,7 @@ export const songs = Object.entries(musicFiles)
     return {
       id: title.toLocaleLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
       title,
+      artist: 'Musicon Originals',
       src,
     };
   })
