@@ -329,7 +329,10 @@ function AppShell() {
           path="/search"
           element={<Search authStatus={authStatus} userId={currentUserId} />}
         />
-        <Route path="/songs/:songId" element={<IndividualSong />} />
+        <Route
+          path="/songs/:songId"
+          element={<IndividualSong authStatus={authStatus} userId={currentUserId} />}
+        />
         <Route path="/artists/:artistId" element={<IndividualArtist />} />
         <Route path="/artists/by-name/:artistName" element={<IndividualArtist />} />
         <Route path="/tierlist"element={<Tierlist isAuthenticated={authStatus === 'authenticated'} />}/>

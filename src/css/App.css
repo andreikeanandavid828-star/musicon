@@ -647,6 +647,7 @@
 }
 
 .individual-song {
+  position: relative;
   display: flex;
   flex: 1;
   width: 100%;
@@ -682,7 +683,30 @@
 }
 
 .individual-song__details {
+  flex: 1 1 auto;
   min-width: 0;
+  padding-right: 56px;
+}
+
+.individual-song__bookmark {
+  position: absolute;
+  z-index: 1;
+  top: 32px;
+  right: 32px;
+  width: 42px;
+  height: 42px;
+  margin: 0;
+}
+
+.individual-song__bookmark svg {
+  width: 24px;
+  height: 24px;
+}
+
+.individual-song__library-error {
+  margin: 12px 12px 0 0;
+  color: #b42318;
+  font-size: 0.9rem;
 }
 
 .individual-song__eyebrow {
@@ -910,6 +934,15 @@
     align-items: flex-start;
     flex-direction: column;
     padding: 24px;
+  }
+
+  .individual-song__bookmark {
+    top: 24px;
+    right: 24px;
+  }
+
+  .individual-song__details {
+    padding-right: 0;
   }
 
   .individual-song__media {
