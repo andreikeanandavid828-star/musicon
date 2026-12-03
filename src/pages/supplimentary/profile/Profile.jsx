@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Button from '../../../Button.jsx';
 import PersonalizeModal from './PersonalizeModal.jsx';
+import ProfilePosts from './ProfilePosts.jsx';
 
 /**
  * @fileoverview Displays and edits the signed-in user's profile, including
@@ -1145,36 +1146,17 @@ export default function Profile({
             )}
           </div>
         )}
-
+        
         {activeTab === 'Posts' && (
-          //changes the post tab to indicate 
-          <div className="profile-section">
-            <h2>My Forum Posts</h2>
-            {postsLoading && <p>Loading your posts...</p>}
-            {postsError && <p role="alert" className="error-msg">{postsError}</p>}
-
-            {!postsLoading && !postsError && userPosts.length === 0 ? (
-              <p>You haven't posted anything in the forum yet.</p>
-            ) : (
-              userPosts.map((post) => (
-                <article className="profile-post-card" key={post.id}>
-                  <h3>{post.title}</h3>
-                  <p>{post.body}</p>
-                  {post.albums && (
-                    <span className="profile-post-album">
-                      Album: {post.albums.title || 'Attached Album'}
-                    </span>
-                  )}
-                  <span className="post-date">
-                    Posted on: {new Date(post.created_at).toLocaleDateString()}
-                  </span>
-                </article>
-              ))
-            )}
-          </div>
+          <ProfilePosts
+            title="My Forum Posts"
+            posts={userPosts}
+            loading={postsLoading}
+            error={postsError}
+            emptyMessage="You haven't posted anything in the forum yet."
+          />
         )}
 
-        
         {activeTab === 'Friends' && (
           <div
             className="profile-section"

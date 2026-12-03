@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
+import ProfilePosts from './ProfilePosts.jsx';
 
 const FRIENDS_API = 'http://localhost:5000/api/friends';
 
@@ -12,6 +13,10 @@ export default function ProfileViewer() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('Overview');
+
+  const [viewerPosts, setViewerPosts] = useState([]);
+  const [viewerPostsLoading, setViewerPostsLoading] = useState(false);
+  const [viewerPostsError, setViewerPostsError] = useState('');
 
   const [friendship, setFriendship] = useState({ status: 'loading', requestId: null });
   const [friendBusy, setFriendBusy] = useState(false);
@@ -66,6 +71,55 @@ export default function ProfileViewer() {
 
     return () => controller.abort();
   }, [userId]);
+
+
+  // Load public posts belonging to this profile.
+  useEffect(() => {
+    if (activeTab !== 'Posts') return;
+
+    let active = true;
+
+    setViewerPostsLoading(true);
+    setViewerPostsError('');
+
+    async function loadViewerPosts() {
+      try {
+        const response = await fetch(
+          'http://localhost:5000/api/posts/'
+        );
+
+        if (!response.ok) {
+          throw new Error('Could not load posts.');
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) {
+          throw new Error('Unexpected posts response.');
+        }
+
+        // Display only posts created by this user.
+        if (active) {
+          setViewerPosts(
+            data.filter((post) => post.user_id === userId)
+          );
+        }
+      } catch (err) {
+        if (active) {
+          setViewerPostsError(err.message);
+        }
+      } finally {
+        if (active) {
+          setViewerPostsLoading(false);
+        }
+      }
+    }
+
+    void loadViewerPosts();
+
+    return () => { active = false; };
+  }, [activeTab, userId]);
+
 
   // Find whether the visitor and this profile have an existing relationship.
   useEffect(() => {
@@ -141,6 +195,7 @@ export default function ProfileViewer() {
     return () => controller.abort();
   }, [userId, profile?.username, navigate]);
 
+  
 
   useEffect(() => {
     if (!profile) return;
@@ -503,12 +558,22 @@ return (
               </div>
             )}
           </div>
+        
+        ) : activeTab === 'Posts' ? (
+          <ProfilePosts
+            title={`${profile.username}'s Posts`}
+            posts={viewerPosts}
+            loading={viewerPostsLoading}
+            error={viewerPostsError}
+            emptyMessage="This user hasn't posted anything yet."
+          />
         ) : (
           <div className="profile-section">
             <h2>{activeTab === 'Music' ? 'Uploaded Music' : activeTab}</h2>
             <p>{sectionDescriptions[activeTab]}</p>
           </div>
         )}
+
       </section>
 
     </main>
