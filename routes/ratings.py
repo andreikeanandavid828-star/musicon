@@ -340,3 +340,58 @@ def get_user_ratings():
         return jsonify({
             "error": "Failed to retrieve user ratings"
         }), 500
+
+# for public ratings
+
+@ratings_bp.route("/user/<uuid:target_user_id>", methods=["GET"])
+def get_public_user_ratings(target_user_id):
+    """Retrieve another user's rated songs for their public profile."""
+    try:
+        page = int(request.args.get("page", "1"))
+        if page < 1:
+            raise ValueError()
+    except ValueError:
+        return jsonify({"error": "Invalid page number"}), 400
+
+    try:
+        client = get_rating_client()
+        start = (page - 1) * PAGE_SIZE
+
+        result = (
+            client.table("song_ratings")
+            .select(
+                "rating, updated_at, "
+                "songs(id, title, artist_name, "
+                "albums(id, title, cover_image_url))",
+                count="exact"
+            )
+            .eq("user_id", str(target_user_id))
+            .order("updated_at", desc=True)
+            .range(start, start + PAGE_SIZE - 1)
+            .execute()
+        )
+
+        songs = [
+            {
+                **entry["songs"],
+                "rating": entry["rating"],
+                "updated_at": entry["updated_at"]
+            }
+            for entry in (result.data or [])
+            if entry.get("songs")
+        ]
+
+        total = result.count or 0
+
+        return jsonify({
+            "songs": songs,
+            "total": total,
+            "page": page,
+            "total_pages": (total + PAGE_SIZE - 1) // PAGE_SIZE
+        }), 200
+
+    except Exception as error:
+        print("GET PUBLIC RATINGS ERROR:", error)
+        return jsonify({
+            "error": "Failed to retrieve public ratings"
+        }), 500

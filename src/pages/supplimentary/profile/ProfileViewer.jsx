@@ -17,6 +17,11 @@ export default function ProfileViewer() {
   const [viewerPosts, setViewerPosts] = useState([]);
   const [viewerPostsLoading, setViewerPostsLoading] = useState(false);
   const [viewerPostsError, setViewerPostsError] = useState('');
+  const [viewerRatings, setViewerRatings] = useState([]);
+  const [viewerRatingsLoading, setViewerRatingsLoading] = useState(false);
+  const [viewerRatingsError, setViewerRatingsError] = useState('');
+  const [ratingsPage, setRatingsPage] = useState(1);
+  const [ratingsTotalPages, setRatingsTotalPages] = useState(1);
 
   const [friendship, setFriendship] = useState({ status: 'loading', requestId: null });
   const [friendBusy, setFriendBusy] = useState(false);
@@ -119,6 +124,52 @@ export default function ProfileViewer() {
 
     return () => { active = false; };
   }, [activeTab, userId]);
+
+  
+  useEffect(() => {
+    if (activeTab !== 'Ratings') return;
+
+    const controller = new AbortController();
+
+    async function loadRatings() {
+      setViewerRatingsLoading(true);
+      setViewerRatingsError('');
+      setViewerRatings([]);
+
+      try {
+        const response = await fetch(
+          `http://localhost:5000/api/ratings/user/${userId}?page=${ratingsPage}`,
+          {
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load ratings.');
+        }
+
+        if (!controller.signal.aborted) {
+          setViewerRatings(data.songs || []);
+          setRatingsTotalPages(data.total_pages || 1);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setViewerRatingsError(error.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setViewerRatingsLoading(false);
+        }
+      }
+    }
+
+    void loadRatings();
+
+    return () => controller.abort();
+  }, [activeTab, userId, ratingsPage]);
 
 
   // Find whether the visitor and this profile have an existing relationship.
@@ -559,7 +610,136 @@ return (
             )}
           </div>
         
+        
+        ) : activeTab === 'Ratings' ? (
+          <div style={{ maxWidth: '700px', margin: '0 auto' }}>
+            <h2 style={{ textAlign: 'center', marginBottom: '24px' }}>
+              {profile.username}'s Rated Songs
+            </h2>
+
+            {viewerRatingsLoading && <p>Loading ratings...</p>}
+            {viewerRatingsError && (
+              <p role="alert">{viewerRatingsError}</p>
+            )}
+
+            {!viewerRatingsLoading && !viewerRatingsError &&
+              viewerRatings.length === 0 && (
+                <p>No rated songs yet.</p>
+              )}
+
+            {!viewerRatingsLoading && !viewerRatingsError &&
+              viewerRatings.map((song) => (
+                <div
+                  key={song.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '16px',
+                    padding: '16px',
+                    marginBottom: '12px',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: '12px',
+                    textAlign: 'left',
+                  }}
+                >
+                  {song.albums?.cover_image_url ? (
+                    <img
+                      src={song.albums.cover_image_url}
+                      alt=""
+                      style={{
+                        width: '64px',
+                        height: '64px',
+                        borderRadius: '8px',
+                        objectFit: 'cover',
+                      }}
+                    />
+                  ) : (
+                    <div style={{
+                      width: '64px',
+                      height: '64px',
+                      borderRadius: '8px',
+                      background: 'var(--control-bg)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                    }}>
+                      ♪
+                    </div>
+                  )}
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <Link
+                      to={`/songs/${song.id}`}
+                      state={{ song }}
+                      style={{
+                        color: 'var(--heading)',
+                        fontWeight: '600',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {song.title}
+                    </Link>
+
+                    <div style={{
+                      color: 'var(--muted)',
+                      fontSize: '0.85rem',
+                    }}>
+                      {song.artist_name || 'Unknown artist'}
+                    </div>
+                  </div>
+
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div
+                      aria-label={`${song.rating} out of 5 stars`}
+                      style={{
+                        color: 'var(--accent)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {'★'.repeat(song.rating)}
+                      {'☆'.repeat(5 - song.rating)}
+                    </div>
+                    <small>{song.rating}/5</small>
+                  </div>
+                </div>
+              ))}
+
+            {!viewerRatingsLoading && !viewerRatingsError &&
+              ratingsTotalPages > 1 && (
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  gap: '12px',
+                  marginTop: '20px',
+                }}>
+                  <button
+                    type="button"
+                    className="button button--secondary"
+                    disabled={ratingsPage === 1}
+                    onClick={() => setRatingsPage(p => p - 1)}
+                  >
+                    Previous
+                  </button>
+
+                  <span>
+                    Page {ratingsPage} of {ratingsTotalPages}
+                  </span>
+
+                  <button
+                    type="button"
+                    className="button button--secondary"
+                    disabled={ratingsPage >= ratingsTotalPages}
+                    onClick={() => setRatingsPage(p => p + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+          </div>
         ) : activeTab === 'Posts' ? (
+
           <ProfilePosts
             title={`${profile.username}'s Posts`}
             posts={viewerPosts}

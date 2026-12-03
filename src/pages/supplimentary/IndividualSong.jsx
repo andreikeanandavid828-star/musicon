@@ -30,6 +30,8 @@ export default function IndividualSong({
   const navigate = useNavigate();
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
+  const [ratingSaving, setRatingSaving] = useState(false);
+  const [ratingError, setRatingError] = useState('');
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [libraryError, setLibraryError] = useState('');
@@ -43,11 +45,47 @@ export default function IndividualSong({
   const album = Array.isArray(song?.albums) ? song.albums[0] : song?.albums;
   const searchCoverUrl = stateSong?.id === songId ? location.state?.coverUrl : null;
   const coverUrl = searchCoverUrl || getGenreCover(song) || album?.cover_image_url;
+  
 
+  
   useEffect(() => {
     setRating(0);
     setHoverRating(0);
-  }, [songId]);
+    setRatingError('');
+
+    if (!song?.id) return;
+
+    let active = true;
+
+    async function loadRating() {
+      try {
+        const response = await fetch(
+          `http://localhost:5000/api/ratings/${song.id}`,
+          { credentials: 'include' }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(
+            response.status === 404
+              ? 'This song is not available for ratings yet.'
+              : data.error || 'Could not load rating.'
+          );
+        }
+
+        if (active) {
+          setRating(data.user_rating ?? 0);
+        }
+      } catch (error) {
+        if (active) setRatingError(error.message);
+      }
+    }
+
+    void loadRating();
+
+    return () => { active = false; };
+  }, [song?.id]);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' || !userId || !song?.id) {
@@ -73,6 +111,44 @@ export default function IndividualSong({
     void checkSavedStatus();
     return () => controller.abort();
   }, [authStatus, song?.id, userId]);
+
+
+async function handleRate(value) {
+  if (!song?.id || ratingSaving) return;
+
+  setRatingSaving(true);
+  setRatingError('');
+
+  try {
+    const response = await fetch(
+      `http://localhost:5000/api/ratings/${song.id}`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rating: value }),
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        response.status === 401
+          ? 'Log in to rate songs.'
+          : response.status === 404
+            ? 'This song is not available in the database.'
+            : data.error || 'Could not save rating.'
+      );
+    }
+
+    setRating(value);
+  } catch (error) {
+    setRatingError(error.message);
+  } finally {
+    setRatingSaving(false);
+  }
+}
 
   function handleBack() {
     navigate(location.state?.from ? -1 : '/search');
@@ -147,7 +223,8 @@ export default function IndividualSong({
                       name={`song-rating-${songId}`}
                       value={value}
                       checked={rating === value}
-                      onChange={() => setRating(value)}
+                      onChange={() => void handleRate(value)}
+                      disabled={ratingSaving}
                       onFocus={() => setHoverRating(value)}
                     />
                     <label
@@ -187,9 +264,21 @@ export default function IndividualSong({
                   </div>
                 ))}
               </div>
+              
               <p className="song-rating__status" aria-live="polite">
-                {rating ? `Your rating: ${rating} out of 5` : 'Select a star to rate'}
+                {ratingSaving
+                  ? 'Saving rating...'
+                  : rating
+                    ? `Your rating: ${rating} out of 5`
+                    : 'Select a star to rate'}
               </p>
+
+              {ratingError && (
+                <p role="alert" style={{ color: '#e25555' }}>
+                  {ratingError}
+                </p>
+              )}
+
             </section>
           </div>
           <button

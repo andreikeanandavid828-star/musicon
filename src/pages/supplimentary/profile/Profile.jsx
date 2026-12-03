@@ -385,6 +385,13 @@ export default function Profile({
   const [postsLoading, setPostsLoading] = useState(false);
   const [postsError, setPostsError] = useState('');
 
+  // Song ratings
+  const [userRatings, setUserRatings] = useState([]);
+  const [ratingsLoading, setRatingsLoading] = useState(false);
+  const [ratingsError, setRatingsError] = useState('');
+  const [ratingsPage, setRatingsPage] = useState(1);
+  const [ratingsTotalPages, setRatingsTotalPages] = useState(1);
+
   // Friends list
   const [friends, setFriends] = useState([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
@@ -667,6 +674,52 @@ export default function Profile({
       setRequestBusy(null);
     }
   }
+
+
+  // Load the songs rated by the current user.
+  useEffect(() => {
+    if (activeTab !== 'Ratings') return;
+
+    const controller = new AbortController();
+
+    async function loadRatings() {
+      setRatingsLoading(true);
+      setRatingsError('');
+
+      try {
+        const response = await fetch(
+          `http://localhost:5000/api/ratings/me?page=${ratingsPage}`,
+          {
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load ratings.');
+        }
+
+        if (!controller.signal.aborted) {
+          setUserRatings(data.songs || []);
+          setRatingsTotalPages(data.total_pages || 1);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setRatingsError(error.message);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setRatingsLoading(false);
+        }
+      }
+    }
+
+    void loadRatings();
+
+    return () => controller.abort();
+  }, [activeTab, ratingsPage]);
 
   // Fetch user forum posts when the active tab is switched to 'Posts'
   useEffect(() => {
@@ -1113,12 +1166,148 @@ export default function Profile({
           </div>
         )}
 
+        
         {activeTab === 'Ratings' && (
-          <div className="profile-section">
-            <h2>Ratings</h2>
-            <p>Songs rated by this user will appear here.</p>
+          <div
+            className="profile-section"
+            style={{ maxWidth: '700px', margin: '0 auto', textAlign: 'left' }}
+          >
+            <h2 style={{ textAlign: 'center', marginBottom: '24px' }}>
+              My Rated Songs
+            </h2>
+
+            {ratingsLoading && <p>Loading ratings...</p>}
+            {ratingsError && <p role="alert">{ratingsError}</p>}
+
+            {!ratingsLoading && !ratingsError && userRatings.length === 0 && (
+              <p style={{ textAlign: 'center', color: 'var(--muted)' }}>
+                You haven't rated any songs yet.
+              </p>
+            )}
+
+            {!ratingsLoading && !ratingsError && userRatings.map((song) => (
+              <div
+                key={song.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '16px',
+                  padding: '16px',
+                  marginBottom: '12px',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '12px',
+                }}
+              >
+                {song.albums?.cover_image_url ? (
+                  <img
+                    src={song.albums.cover_image_url}
+                    alt=""
+                    style={{
+                      width: '64px',
+                      height: '64px',
+                      borderRadius: '8px',
+                      objectFit: 'cover',
+                      flexShrink: 0,
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '64px',
+                      height: '64px',
+                      borderRadius: '8px',
+                      background: 'var(--control-bg)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ♪
+                  </div>
+                )}
+
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Link
+                    to={`/songs/${song.id}`}
+                    state={{ song }}
+                    style={{
+                      color: 'var(--heading)',
+                      fontWeight: '600',
+                      textDecoration: 'none',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {song.title}
+                  </Link>
+
+                  <div style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+                    {song.artist_name || 'Unknown artist'}
+                  </div>
+
+                  {song.albums?.title && (
+                    <div style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>
+                      {song.albums.title}
+                    </div>
+                  )}
+                </div>
+
+                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                  <div
+                    aria-label={`${song.rating} out of 5 stars`}
+                    style={{
+                      color: 'var(--accent)',
+                      fontSize: '1.15rem',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {'★'.repeat(song.rating)}
+                    {'☆'.repeat(5 - song.rating)}
+                  </div>
+
+                  <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>
+                    {song.rating}/5
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            {!ratingsLoading && !ratingsError && ratingsTotalPages > 1 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '16px',
+                  marginTop: '20px',
+                }}
+              >
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={ratingsPage === 1}
+                  onClick={() => setRatingsPage((page) => page - 1)}
+                >
+                  Previous
+                </button>
+
+                <span>
+                  Page {ratingsPage} of {ratingsTotalPages}
+                </span>
+
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={ratingsPage >= ratingsTotalPages}
+                  onClick={() => setRatingsPage((page) => page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         )}
+
 
         {activeTab === 'Tier Lists' && (
           <div className="profile-section">
