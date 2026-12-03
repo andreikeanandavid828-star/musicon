@@ -316,6 +316,8 @@ function AppShell() {
             <Home
               songs={availableSongs}
               albums={albums}
+              authStatus={authStatus}
+              userId={currentUserId}
               selectedSong={selectedSong}
               onSelectSong={handleSongSelection}
             />
