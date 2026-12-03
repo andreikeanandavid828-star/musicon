@@ -1,11 +1,9 @@
-
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
-/**
- * Displays another user's public profile.
- * Editing and account-specific controls are intentionally excluded.
- */
+const FRIENDS_API = 'http://localhost:5000/api/friends';
+
+/** Displays another user's public profile. */
 export default function ProfileViewer() {
   const { userId } = useParams();
 
@@ -13,6 +11,16 @@ export default function ProfileViewer() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('Overview');
+
+  const [friendship, setFriendship] = useState({ status: 'loading', requestId: null });
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendError, setFriendError] = useState('');
+  const [friendsSummary, setFriendsSummary] = useState({
+    count: null,
+    canView: false,
+    friends: [],
+  });
+  const [friendsListError, setFriendsListError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,6 +66,189 @@ export default function ProfileViewer() {
     return () => controller.abort();
   }, [userId]);
 
+  // Find whether the visitor and this profile have an existing relationship.
+  useEffect(() => {
+    if (!profile) return;
+
+    const controller = new AbortController();
+    setFriendship({ status: 'loading', requestId: null });
+    setFriendError('');
+
+    async function loadFriendship() {
+      try {
+        const options = { credentials: 'include', signal: controller.signal };
+        const [requestsResponse, friendsResponse, meResponse] = await Promise.all([
+          fetch(`${FRIENDS_API}/requests`, options),
+          fetch(`${FRIENDS_API}/`, options),
+          fetch('http://localhost:5000/profile/me', options),
+        ]);
+
+        if (requestsResponse.status === 401 || friendsResponse.status === 401) {
+          if (!controller.signal.aborted) {
+            setFriendship({ status: 'guest', requestId: null });
+          }
+          return;
+        }
+
+        if (!requestsResponse.ok || !friendsResponse.ok) {
+          throw new Error('Could not load friendship status.');
+        }
+
+        const [requests, friends] = await Promise.all([
+          requestsResponse.json(),
+          friendsResponse.json(),
+        ]);
+        const myProfile = meResponse.ok
+          ? await meResponse.json().catch(() => ({}))
+          : {};
+
+        let next = { status: 'none', requestId: null };
+
+        if (myProfile.profile?.username === profile.username) {
+          next = { status: 'self', requestId: null };
+        } else if (Array.isArray(friends.friends) &&
+                   friends.friends.some((friend) => friend.id === userId)) {
+          next = { status: 'friends', requestId: null };
+        } else {
+          const outgoing = (requests.outgoing || []).find(
+            (item) => item.receiver_id === userId
+          );
+          const incoming = (requests.incoming || []).find(
+            (item) => item.sender_id === userId
+          );
+
+          if (outgoing) {
+            next = { status: 'outgoing', requestId: outgoing.id };
+          } else if (incoming) {
+            next = { status: 'incoming', requestId: incoming.id };
+          }
+        }
+
+        if (!controller.signal.aborted) setFriendship(next);
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setFriendship({ status: 'unavailable', requestId: null });
+          setFriendError(err.message || 'Could not load friendship status.');
+        }
+      }
+    }
+
+    void loadFriendship();
+    return () => controller.abort();
+  }, [userId, profile?.username]);
+
+
+  useEffect(() => {
+    if (!profile) return;
+
+    const controller = new AbortController();
+
+    async function loadPublicFriends() {
+      setFriendsListError('');
+
+      try {
+        const response = await fetch(
+          `${FRIENDS_API}/user/${encodeURIComponent(userId)}`,
+          {
+            credentials: 'include',
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load friends.');
+        }
+
+        const friendsWithPictures = await Promise.all(
+          (data.friends || []).map(async (friend) => {
+            try {
+              const pictureResponse = await fetch(
+                `http://localhost:5000/profile/users/${encodeURIComponent(friend.id)}`,
+                { signal: controller.signal }
+              );
+
+              if (!pictureResponse.ok) return friend;
+
+              const pictureData = await pictureResponse.json();
+
+              return {
+                ...friend,
+                profilePicture: pictureData.profile?.profilePicture || null,
+              };
+            } catch {
+              return friend;
+            }
+          })
+        );
+
+        if (!controller.signal.aborted) {
+          setFriendsSummary({
+            ...data,
+            friends: friendsWithPictures,
+          });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setFriendsListError(error.message);
+        }
+      }
+    }
+
+    void loadPublicFriends();
+    return () => controller.abort();
+  }, [userId, profile?.username, friendship.status]);
+
+  async function handleFriendAction(action) {
+    const requestId = friendship.requestId;
+    const actions = {
+      send: {
+        method: 'POST',
+        url: `${FRIENDS_API}/request`,
+        body: JSON.stringify({ receiver_id: userId }),
+      },
+      accept: { method: 'PUT', url: `${FRIENDS_API}/request/${requestId}/accept` },
+      decline: { method: 'DELETE', url: `${FRIENDS_API}/request/${requestId}/decline` },
+      cancel: { method: 'DELETE', url: `${FRIENDS_API}/request/${requestId}/cancel` },
+      remove: { method: 'DELETE', url: `${FRIENDS_API}/${userId}` },
+    };
+
+    const selected = actions[action];
+    if (!selected) return;
+
+    setFriendBusy(true);
+    setFriendError('');
+
+    try {
+      const response = await fetch(selected.url, {
+        method: selected.method,
+        credentials: 'include',
+        ...(selected.body && {
+          headers: { 'Content-Type': 'application/json' },
+          body: selected.body,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Could not update friendship.');
+      }
+
+      if (action === 'send') {
+        setFriendship({ status: 'outgoing', requestId: data.request?.id });
+      } else if (action === 'accept') {
+        setFriendship({ status: 'friends', requestId: null });
+      } else {
+        setFriendship({ status: 'none', requestId: null });
+      }
+    } catch (err) {
+      setFriendError(err.message || 'Could not update friendship.');
+    } finally {
+      setFriendBusy(false);
+    }
+  }
+
   if (loading) {
     return (
       <main className="profile-page">
@@ -76,7 +267,7 @@ export default function ProfileViewer() {
     );
   }
 
-  const tabs = ['Overview', 'Ratings', 'Tier Lists', 'Posts', 'Playlists'];
+  const tabs = ['Overview', 'Friends', 'Ratings', 'Tier Lists', 'Posts', 'Playlists'];
 
   if (profile.isArtist) {
     tabs.push('Music');
@@ -85,7 +276,7 @@ export default function ProfileViewer() {
   const stats = [
     ['Followers', profile.followers],
     ['Following', profile.following],
-    ['Friends', profile.friends],
+    ['Friends', friendsListError ? '—' : (friendsSummary.count ?? profile.friends)],
     ['Ratings', profile.ratings],
     ['Tier Lists', profile.tierLists],
     ['Posts', profile.posts],
@@ -140,6 +331,68 @@ export default function ProfileViewer() {
           )}
 
           <p className="profile-bio">{profile.bio}</p>
+
+          <div className="profile-actions">
+            {friendship.status === 'guest' && (
+              <Link className="button button--secondary" to="/login">
+                Log in to add friend
+              </Link>
+            )}
+            {friendship.status === 'none' && (
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={friendBusy}
+                onClick={() => handleFriendAction('send')}
+              >
+                Add Friend
+              </button>
+            )}
+            {friendship.status === 'outgoing' && (
+              <>
+                <span>Request Sent</span>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={friendBusy}
+                  onClick={() => handleFriendAction('cancel')}
+                >
+                  Cancel Request
+                </button>
+              </>
+            )}
+            {friendship.status === 'incoming' && (
+              <>
+                <button
+                  type="button"
+                  className="button button--primary"
+                  disabled={friendBusy}
+                  onClick={() => handleFriendAction('accept')}
+                >
+                  Accept Request
+                </button>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  disabled={friendBusy}
+                  onClick={() => handleFriendAction('decline')}
+                >
+                  Decline
+                </button>
+              </>
+            )}
+            {friendship.status === 'friends' && (
+              <button
+                type="button"
+                className="button button--secondary"
+                disabled={friendBusy}
+                onClick={() => handleFriendAction('remove')}
+              >
+                Remove Friend
+              </button>
+            )}
+          </div>
+          {friendError && <p role="alert">{friendError}</p>}
         </div>
 
         <section className="profile-stats">
@@ -169,12 +422,73 @@ export default function ProfileViewer() {
         ))}
       </nav>
 
+      
       <section className="profile-content">
-        <div className="profile-section">
-          <h2>{activeTab === 'Music' ? 'Uploaded Music' : activeTab}</h2>
-          <p>{sectionDescriptions[activeTab]}</p>
-        </div>
+        {activeTab === 'Friends' ? (
+          <div className="profile-section">
+            <h2>Friends</h2>
+
+            {friendsListError ? (
+              <p role="alert">{friendsListError}</p>
+            ) : !friendsSummary.canView ? (
+              <p>This user's friends list is private.</p>
+            ) : friendsSummary.friends.length === 0 ? (
+              <p>No friends yet.</p>
+            ) : (
+              <div className="profile-actions">
+                {friendsSummary.friends.map((friend) => (
+                  <Link
+                    key={friend.id}
+                    to={`/users/${friend.id}`}
+                    className="button button--secondary"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    {friend.profilePicture ? (
+                      <img
+                        src={friend.profilePicture}
+                        alt=""
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          objectFit: 'cover',
+                        }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          display: 'inline-grid',
+                          placeItems: 'center',
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          background: 'var(--accent)',
+                          color: 'var(--accent-on)',
+                          fontWeight: 'bold',
+                        }}
+                      >
+                        {friend.username?.charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span>{friend.username}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="profile-section">
+            <h2>{activeTab === 'Music' ? 'Uploaded Music' : activeTab}</h2>
+            <p>{sectionDescriptions[activeTab]}</p>
+          </div>
+        )}
       </section>
+
     </main>
   );
 }
