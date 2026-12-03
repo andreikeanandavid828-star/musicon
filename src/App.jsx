@@ -18,7 +18,8 @@ import Profile from './pages/supplimentary/profile/Profile.jsx';
 import ProfileViewer from './pages/supplimentary/profile/ProfileViewer.jsx';
 import ProfileButton from './home_buttons/ProfileButton.jsx';
 import Albums from './pages/main_content/Albums.jsx';
-import AlbumButton from './home_buttons/side-bar_buttons/AlbumButton.jsx';
+import Library from './pages/main_content/Library.jsx';
+import LibraryButton from './home_buttons/side-bar_buttons/LibraryButton.jsx';
 import Upload from './pages/supplimentary/Upload.jsx';
 import Search from './pages/main_content/Search.jsx';
 import IndividualSong from './pages/supplimentary/IndividualSong.jsx';
@@ -284,7 +285,7 @@ function AppShell() {
         <hr className="app-sidebar__divider" />
         <TierlistButton />
         <ForumButton />
-        <AlbumButton />
+        <LibraryButton />
         <LightSwitch
           isDarkMode={isDarkMode}
           toggleTheme={() => setIsDarkMode((current) => !current)}
@@ -313,6 +314,7 @@ function AppShell() {
         <Route path="/tierlist/:tierListId" element={<Tierlist />} />
         <Route path="/forum" element={<Forum />} />
         <Route path="/forum/posts/:postId" element={<PostDetail />} /> {/* <--- Add this line */}
+        <Route path="/library" element={<Library />} />
 
         <Route
           path="/albums"
