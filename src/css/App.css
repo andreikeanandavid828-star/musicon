@@ -2359,6 +2359,7 @@
 
 .artist-badge {
   margin-top: 0.5rem;
+  margin-bottom: 0.6rem;
   padding: 0.3rem 0.7rem;
   border: 1px solid var(--border);
   border-radius: 999px;
