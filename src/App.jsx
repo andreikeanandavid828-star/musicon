@@ -27,6 +27,7 @@ import SearchBar from './home_buttons/SearchBar.jsx';
 import { songs } from './gather_music/songs.jsx';
 import Button from './Button.jsx';
 import { DEFAULT_PALETTE, readPalette, readDefaultMode, savePalette, saveDefaultMode } from './pages/supplimentary/profile/Appearance.js';
+import Notifications from './Notifications.jsx';
 
 /**
  * @fileoverview Defines the top-level application shell, shared music and
@@ -264,7 +265,10 @@ function AppShell() {
               <><LoginButton /><SignupButton /></>
             )}
             {authStatus === 'authenticated' && (
-              <ProfileButton onLogout={handleLogout} />
+              <>
+                <Notifications />
+                <ProfileButton onLogout={handleLogout} />
+              </>
             )}
             {authStatus === 'checking' && <span role="status">Checking session…</span>}
             {authStatus === 'error' && (

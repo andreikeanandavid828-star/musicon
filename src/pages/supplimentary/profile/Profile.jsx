@@ -348,6 +348,11 @@ export default function Profile({
 
   const location = useLocation();
   const navigate = useNavigate();
+  useEffect(() => {
+    if (location.hash === '#friends') {
+      setActiveTab('Friends');
+    }
+  }, [location.hash]);
 
   useEffect(() => {
     if (location.state?.openPersonalize) {
@@ -387,6 +392,14 @@ export default function Profile({
   const [friendsPrivacyLoading, setFriendsPrivacyLoading] = useState(true);
   const [friendsPrivacySaving, setFriendsPrivacySaving] = useState(false);
   const [friendsPrivacyError, setFriendsPrivacyError] = useState('');
+  const [friendRequests, setFriendRequests] = useState({
+    incoming: [],
+    outgoing: [],
+  });
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [requestsError, setRequestsError] = useState('');
+  const [requestBusy, setRequestBusy] = useState(null);
+  const [friendsRefresh, setFriendsRefresh] = useState(0);
 
   // Tier lists state for the Tier Lists tab
   const [userTierLists, setUserTierLists] = useState([]);
@@ -550,8 +563,109 @@ export default function Profile({
     void loadFriends();
 
     return () => { active = false; };
-  }, [profile?.username, activeTab]);
+  }, [profile?.username, activeTab, friendsRefresh]);
 
+
+  // Load pending friend requests when the Friends tab opens.
+  useEffect(() => {
+    if (activeTab !== 'Friends') return;
+
+    let active = true;
+
+    async function addUserDetails(items, userKey) {
+      return Promise.all(
+        items.map(async (item) => {
+          try {
+            const response = await fetch(
+              `http://localhost:5000/profile/users/${encodeURIComponent(item[userKey])}`
+            );
+
+            if (!response.ok) throw new Error('Profile unavailable');
+
+            const data = await response.json();
+
+            return {
+              ...item,
+              username: data.profile?.username || 'Unknown user',
+            };
+          } catch {
+            return { ...item, username: 'Unknown user' };
+          }
+        })
+      );
+    }
+
+    async function loadFriendRequests() {
+      setRequestsLoading(true);
+      setRequestsError('');
+
+      try {
+        const response = await fetch(
+          'http://localhost:5000/api/friends/requests',
+          { credentials: 'include' }
+        );
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data.error || 'Could not load friend requests.');
+        }
+
+        const [incoming, outgoing] = await Promise.all([
+          addUserDetails(data.incoming || [], 'sender_id'),
+          addUserDetails(data.outgoing || [], 'receiver_id'),
+        ]);
+
+        if (active) {
+          setFriendRequests({ incoming, outgoing });
+        }
+      } catch (error) {
+        if (active) {
+          setRequestsError(error.message);
+        }
+      } finally {
+        if (active) setRequestsLoading(false);
+      }
+    }
+
+    void loadFriendRequests();
+
+    return () => { active = false; };
+  }, [activeTab, friendsRefresh]);
+
+  // Accept, decline, or cancel a pending request.
+  async function handlePendingRequest(requestId, action) {
+    setRequestBusy(requestId);
+    setRequestsError('');
+
+    try {
+      const response = await fetch(
+        `http://localhost:5000/api/friends/request/${requestId}/${action}`,
+        {
+          method: action === 'accept' ? 'PUT' : 'DELETE',
+          credentials: 'include',
+        }
+      );
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data.error || `Could not ${action} request.`);
+      }
+
+      setFriendRequests((current) => ({
+        incoming: current.incoming.filter((item) => item.id !== requestId),
+        outgoing: current.outgoing.filter((item) => item.id !== requestId),
+      }));
+
+      setFriendsRefresh((current) => current + 1);
+      window.dispatchEvent(new Event('friend-requests-updated'));
+    } catch (error) {
+      setRequestsError(error.message || 'Could not update friend request.');
+    } finally {
+      setRequestBusy(null);
+    }
+  }
 
   // Fetch user forum posts when the active tab is switched to 'Posts'
   useEffect(() => {
@@ -1060,77 +1174,261 @@ export default function Profile({
           </div>
         )}
 
+        
         {activeTab === 'Friends' && (
-          <div className="profile-section">
-            <h2>My Friends</h2>
-            <label className="profile-location-checkbox">
-            <input
-              type="checkbox"
-              checked={showFriends}
-              disabled={friendsPrivacyLoading || friendsPrivacySaving || !!friendsPrivacyError}
-              onChange={changeFriendsPrivacy}
-            />
-            Show my friends list on my public profile
-            </label>
+          <div
+            className="profile-section"
+            style={{ maxWidth: '700px', margin: '0 auto', textAlign: 'left' }}
+          >
+            <h2 style={{ textAlign: 'center', marginBottom: '24px' }}>
+              My Friends
+            </h2>
 
-            {friendsPrivacyError && (
-              <p role="alert">{friendsPrivacyError}</p>
-            )}
+            {/* Friend Requests */}
+            <div
+              style={{
+                padding: '20px',
+                marginBottom: '20px',
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                borderRadius: '12px',
+              }}
+            >
+              <h3 style={{ marginTop: 0, color: 'var(--heading)' }}>
+                Friend Requests
+              </h3>
 
-            {friendsLoading && <p>Loading friends...</p>}
+              {requestsLoading && <p>Loading requests...</p>}
+              {requestsError && <p role="alert">{requestsError}</p>}
 
-            {friendsError && (
-              <p role="alert">{friendsError}</p>
-            )}
+              <h4 style={{ marginBottom: '12px' }}>
+                Incoming ({friendRequests.incoming.length})
+              </h4>
 
-            {!friendsLoading && !friendsError && friends.length === 0 && (
-              <p>You haven't added any friends yet.</p>
-            )}
+              {!requestsLoading && friendRequests.incoming.length === 0 && (
+                <p style={{ color: 'var(--muted)' }}>
+                  No incoming friend requests.
+                </p>
+              )}
 
-            {!friendsLoading && !friendsError && friends.length > 0 && (
-              <div className="profile-actions">
-                {friends.map((friend) => (
+              {friendRequests.incoming.map((request) => (
+                <div
+                  key={request.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    padding: '12px',
+                    marginBottom: '10px',
+                    border: '1px solid var(--border)',
+                    borderRadius: '8px',
+                  }}
+                >
                   <Link
-                    key={friend.id}
-                    to={`/users/${friend.id}`}
-                    className="button button--secondary"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}
+                    to={`/users/${request.sender_id}`}
+                    style={{ color: 'var(--accent)', fontWeight: '600' }}
                   >
-                    {friend.profilePicture ? (
-                      <img
-                        src={friend.profilePicture}
-                        alt=""
-                        style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '50%',
-                          objectFit: 'cover',
-                        }}
-                      />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        style={{
-                          display: 'inline-grid',
-                          placeItems: 'center',
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '50%',
-                          background: 'var(--accent)',
-                          color: 'var(--accent-on)',
-                          fontWeight: 'bold',
-                        }}
-                      >
-                        {friend.username?.charAt(0).toUpperCase()}
-                      </span>
-                    )}
-                    <span>{friend.username}</span>
+                    {request.username}
                   </Link>
+
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="button button--primary"
+                      disabled={requestBusy !== null}
+                      onClick={() => handlePendingRequest(request.id, 'accept')}
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={requestBusy !== null}
+                      onClick={() => handlePendingRequest(request.id, 'decline')}
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              <div
+                style={{
+                  borderTop: '1px solid var(--border)',
+                  marginTop: '20px',
+                  paddingTop: '16px',
+                }}
+              >
+                <h4 style={{ margin: '0 0 12px' }}>
+                  Outgoing ({friendRequests.outgoing.length})
+                </h4>
+
+                {!requestsLoading && friendRequests.outgoing.length === 0 && (
+                  <p style={{ color: 'var(--muted)' }}>
+                    No outgoing friend requests.
+                  </p>
+                )}
+
+                {friendRequests.outgoing.map((request) => (
+                  <div
+                    key={request.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '12px',
+                      padding: '12px',
+                      marginBottom: '10px',
+                      border: '1px solid var(--border)',
+                      borderRadius: '8px',
+                    }}
+                  >
+                    <Link
+                      to={`/users/${request.receiver_id}`}
+                      style={{ color: 'var(--accent)', fontWeight: '600' }}
+                    >
+                      {request.username}
+                    </Link>
+
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      disabled={requestBusy !== null}
+                      onClick={() => handlePendingRequest(request.id, 'cancel')}
+                    >
+                      Cancel Request
+                    </button>
+                  </div>
                 ))}
               </div>
-            )}
+            </div>
+
+            {/* Accepted Friends */}
+            <div
+              style={{
+                padding: '20px',
+                marginBottom: '20px',
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                borderRadius: '12px',
+              }}
+            >
+              <h3 style={{ marginTop: 0, color: 'var(--heading)' }}>
+                Your Friends ({friends.length})
+              </h3>
+
+              {friendsLoading && <p>Loading friends...</p>}
+              {friendsError && <p role="alert">{friendsError}</p>}
+
+              {!friendsLoading && !friendsError && friends.length === 0 && (
+                <p style={{ color: 'var(--muted)' }}>
+                  You haven't added any friends yet.
+                </p>
+              )}
+
+              {!friendsLoading && !friendsError && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                  }}
+                >
+                  {friends.map((friend) => (
+                    <Link
+                      key={friend.id}
+                      to={`/users/${friend.id}`}
+                      className="button button--secondary"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '10px 14px',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      {friend.profilePicture ? (
+                        <img
+                          src={friend.profilePicture}
+                          alt=""
+                          style={{
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                          }}
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            display: 'inline-grid',
+                            placeItems: 'center',
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '50%',
+                            background: 'var(--accent)',
+                            color: 'var(--accent-on)',
+                            fontWeight: 'bold',
+                          }}
+                        >
+                          {friend.username?.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <span>{friend.username}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Friends List Privacy */}
+            <div
+              style={{
+                padding: '20px',
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                borderRadius: '12px',
+              }}
+            >
+              <h3 style={{ marginTop: 0, color: 'var(--heading)' }}>
+                Privacy
+              </h3>
+
+              <label
+                className="profile-location-checkbox"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showFriends}
+                  disabled={friendsPrivacyLoading || friendsPrivacySaving}
+                  onChange={changeFriendsPrivacy}
+                />
+                Show my friends list on my public profile
+              </label>
+
+              <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+                {showFriends
+                  ? 'Other users can see your friends list.'
+                  : 'Your friends list is hidden from other users.'}
+              </p>
+
+              {friendsPrivacyError && (
+                <p role="alert">{friendsPrivacyError}</p>
+              )}
+            </div>
           </div>
         )}
+
 
         {activeTab === 'Playlists' && (
           <div className="profile-section">
