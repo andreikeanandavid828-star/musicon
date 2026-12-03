@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { songs as catalogSongs } from '../gather_music/songs.jsx';
 import SongArtwork from '../gather_music/SongArtwork.jsx';
 import { Link } from 'react-router-dom';
+import { getGenreCover } from '../gather_music/genreCovers.js';
+import { fetchAllLibrarySongs } from '../libraryApi.js';
 
 /**
  * @fileoverview Renders the song catalog and album summaries on the home page.
@@ -11,11 +13,13 @@ import { Link } from 'react-router-dom';
  */
 
 /**
- * Displays available songs and albums and delegates song selection to the app.
+ * Displays original songs, saved library songs, and playlists.
  *
  * @param {Object} props - Catalog data and song-selection state.
  * @param {Array<Object>} [props.songs] - Songs to display; defaults to the sample catalog.
  * @param {Array<Object>} [props.albums] - Albums to display.
+ * @param {string} props.authStatus - Current authentication status.
+ * @param {string|null} props.userId - Signed-in user's ID.
  * @param {Object|null} props.selectedSong - Currently selected song.
  * @param {Function} props.onSelectSong - Selects a song for playback.
  * @returns {React.JSX.Element} The home page.
@@ -23,12 +27,17 @@ import { Link } from 'react-router-dom';
 export default function Home({
   songs = catalogSongs,
   albums = [],
+  authStatus = 'guest',
+  userId = null,
   selectedSong,
   onSelectSong,
 }) {
   const songsRowRef = useRef(null);
   const [canScrollSongsLeft, setCanScrollSongsLeft] = useState(false);
   const [canScrollSongsRight, setCanScrollSongsRight] = useState(false);
+  const [librarySongs, setLibrarySongs] = useState([]);
+  const [isLoadingLibrary, setIsLoadingLibrary] = useState(false);
+  const [libraryError, setLibraryError] = useState('');
 
   useEffect(() => {
     const row = songsRowRef.current;
@@ -50,6 +59,35 @@ export default function Home({
       resizeObserver.disconnect();
     };
   }, [songs.length]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' || !userId) {
+      setLibrarySongs([]);
+      setIsLoadingLibrary(false);
+      setLibraryError('');
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setIsLoadingLibrary(true);
+    setLibraryError('');
+
+    async function loadLibrarySongs() {
+      try {
+        const savedSongs = await fetchAllLibrarySongs(userId, controller.signal);
+        setLibrarySongs(savedSongs);
+      } catch (error) {
+        if (error.name !== 'AbortError') {
+          setLibraryError(error.message || 'Unable to load saved songs.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setIsLoadingLibrary(false);
+      }
+    }
+
+    void loadLibrarySongs();
+    return () => controller.abort();
+  }, [authStatus, userId]);
 
   function scrollSongs(direction) {
     const row = songsRowRef.current;
@@ -127,6 +165,81 @@ export default function Home({
               </button>
             )}
           </div>
+        )}
+      </section>
+
+      <section className="home-section" aria-labelledby="home-library-heading">
+        <div className="home-section__heading">
+          <h2 id="home-library-heading">Your Library</h2>
+          <Link className="home-section__link" to="/library/saved-songs">Browse all</Link>
+        </div>
+        {authStatus === 'checking' && (
+          <p className="home-empty" role="status">Checking your session…</p>
+        )}
+        {authStatus === 'guest' && (
+          <p className="home-empty">
+            <Link to="/login">Log in</Link> to see your saved songs.
+          </p>
+        )}
+        {authStatus === 'error' && (
+          <p className="search-page__error" role="alert">
+            Unable to verify your session. Retry the session check and try again.
+          </p>
+        )}
+        {authStatus === 'authenticated' && !userId && (
+          <p className="search-page__error" role="alert">
+            Your account could not be loaded. Please retry the session check.
+          </p>
+        )}
+        {authStatus === 'authenticated' && userId && isLoadingLibrary && (
+          <p className="home-empty" role="status">Loading saved songs…</p>
+        )}
+        {authStatus === 'authenticated' && libraryError && (
+          <p className="search-page__error" role="alert">{libraryError}</p>
+        )}
+        {authStatus === 'authenticated' && userId && !isLoadingLibrary && !libraryError && (
+          librarySongs.length > 0 ? (
+            <ul className="home-card-row" aria-label="Saved songs">
+              {librarySongs.map((song) => {
+                const album = Array.isArray(song.albums) ? song.albums[0] : song.albums;
+                const coverUrl = getGenreCover(song) || album?.cover_image_url;
+                const songState = { song, coverUrl, from: '/' };
+                const artistName = song.artist_name || 'Unknown artist';
+
+                return (
+                  <li className="home-card" key={song.id}>
+                    <Link
+                      className="home-card__play home-card__saved-artwork-link"
+                      to={`/songs/${encodeURIComponent(song.id)}`}
+                      state={songState}
+                    >
+                      <div className="song-artwork home-card__artwork">
+                        {coverUrl && <img src={coverUrl} alt="" />}
+                      </div>
+                    </Link>
+                    <Link
+                      className="home-card__song-link home-card__title"
+                      to={`/songs/${encodeURIComponent(song.id)}`}
+                      state={songState}
+                    >
+                      {song.title}
+                    </Link>
+                    <Link
+                      className="home-card__song-link home-card__subtitle"
+                      to={`/artists/by-name/${encodeURIComponent(artistName)}`}
+                      state={{ from: '/' }}
+                    >
+                      {artistName}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="home-empty">
+              No saved songs yet. <Link to="/search">Search and bookmark songs</Link> to add them here.
+            </p>
+          )
         )}
       </section>
 
