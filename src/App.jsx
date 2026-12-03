@@ -95,6 +95,7 @@ function AppShell() {
   // Treat the backend's HttpOnly cookie as the source of truth.
   const [authStatus, setAuthStatus] = useState('checking');
   const [authError, setAuthError] = useState('');
+  const [currentUserId, setCurrentUserId] = useState(null);
   const navigate = useNavigate();
 
   /**
@@ -110,15 +111,18 @@ function AppShell() {
   const verifySession = useCallback(async () => {
     setAuthStatus('checking');
     setAuthError('');
+    setCurrentUserId(null);
     try {
       const response = await fetch('http://localhost:5000/profile/me', {
         credentials: 'include',
       });
+      const data = response.ok ? await response.json() : null;
       if (response.status === 401) {
         // Don't erase the saved preference: guests simply see Original Musicon.
         setIsDarkMode(true);
         setAuthStatus('guest');
       } else if (response.ok || response.status === 404) {
+        setCurrentUserId(data?.profile?.id || null);
         // Restore the saved brightness once the existing session is confirmed.
         setIsDarkMode(readDefaultMode() === 'dark');
         setAuthStatus('authenticated');
@@ -127,6 +131,7 @@ function AppShell() {
         setAuthError('Unable to check your session.');
       }
     } catch {
+      setCurrentUserId(null);
       setAuthStatus('error');
       setAuthError('Unable to contact the server.');
     }
@@ -146,6 +151,7 @@ function AppShell() {
     setDefaultMode(readDefaultMode());
     setIsDarkMode(readDefaultMode() === 'dark');
     setAuthStatus('authenticated');
+    void verifySession();
   }
 
   /**
@@ -163,6 +169,7 @@ function AppShell() {
       if (!response.ok) throw new Error('Logout failed');
       // Show the guest site in Original Musicon / Light without deleting preferences.
       setIsDarkMode(true);
+      setCurrentUserId(null);
       setAuthStatus('guest');
       navigate('/');
     } catch {
@@ -306,7 +313,10 @@ function AppShell() {
         />
         <Route path="/login" element={<Login onLoggedIn={handleLoggedIn} />} />
         <Route path="/signup" element={<SignUp />} />
-        <Route path="/search" element={<Search />} />
+        <Route
+          path="/search"
+          element={<Search authStatus={authStatus} userId={currentUserId} />}
+        />
         <Route path="/songs/:songId" element={<IndividualSong />} />
         <Route path="/artists/:artistId" element={<IndividualArtist />} />
         <Route path="/artists/by-name/:artistName" element={<IndividualArtist />} />
@@ -314,7 +324,20 @@ function AppShell() {
         <Route path="/tierlist/:tierListId" element={<Tierlist />} />
         <Route path="/forum" element={<Forum />} />
         <Route path="/forum/posts/:postId" element={<PostDetail />} /> {/* <--- Add this line */}
-        <Route path="/library" element={<Library />} />
+        <Route
+          path="/library/saved-songs"
+          element={
+            <Library
+              authStatus={authStatus}
+              userId={currentUserId}
+              showSavedSongs
+            />
+          }
+        />
+        <Route
+          path="/library"
+          element={<Library authStatus={authStatus} userId={currentUserId} />}
+        />
 
         <Route
           path="/albums"
