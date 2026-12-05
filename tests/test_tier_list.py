@@ -1,4 +1,6 @@
 
+from urllib import response
+
 import pytest
 from flask import Flask
 from unittest.mock import patch, MagicMock
@@ -50,6 +52,8 @@ def test_save_unauthorized(client):
             "title": "My Tier List"
         })
 
+    print("HTTP Status:", response.status_code)
+    print("Response:", response.json)
     assert response.status_code == 401
 
 
@@ -77,7 +81,12 @@ def test_get_my_tier_lists(client):
 def test_get_public_tier_lists(client):
     with patch("routes.tier_list.supabase") as db:
         result = MagicMock()
-        result.data = [{"title": "Public Tier List"}]
+        result.data = [{
+            "id": "tier-123",
+            "title": "Public Tier List",
+            "user_id": "user-123",
+            "is_public": True
+        }]
 
         db.table.return_value.select.return_value \
             .eq.return_value.order.return_value \

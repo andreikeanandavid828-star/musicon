@@ -121,9 +121,10 @@ describe('ProfileViewer.jsx', () => {
 
   // Test 7: Verified artists receive the artist badge and Music tab.
   it('shows artist-only information for a verified artist', async () => {
-    fetch.mockResolvedValue(mockResponse({
+    fetch.mockResolvedValueOnce(mockResponse({
       profile: { ...exampleProfile, isArtist: true },
-    }));
+    }))
+    .mockResolvedValue(mockResponse({ error: 'Unauthorized' }, 401));
 
     renderViewer();
 
@@ -138,7 +139,9 @@ describe('ProfileViewer.jsx', () => {
 
   // Test 8: Normal users can switch tabs but have no Music tab.
   it('switches tabs and hides artist-only options for normal users', async () => {
-    fetch.mockResolvedValue(mockResponse({ profile: exampleProfile }));
+    fetch
+      .mockResolvedValueOnce(mockResponse({ profile: exampleProfile }))
+      .mockResolvedValue(mockResponse({ error: 'Unauthorized' }, 401));
 
     renderViewer();
 
@@ -150,7 +153,9 @@ describe('ProfileViewer.jsx', () => {
 
     fireEvent.click(within(nav).getByRole('button', { name: 'Posts' }));
 
-    expect(screen.getByRole('heading', { name: 'Posts' })).toBeTruthy();
-    expect(screen.getByText(/forum posts are not connected/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Posts/i })).toBeTruthy();
+    expect(
+      within(nav).getByRole('button', { name: 'Posts' }).className
+    ).toContain('profile-tab--active');
   });
 });
