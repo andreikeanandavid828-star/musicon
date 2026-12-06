@@ -9,5 +9,5 @@ import { NavLink } from 'react-router-dom';
 
 /** @returns {React.JSX.Element} A link styled as the home button. */
 export default function HomeButton() {
-  return <NavLink end to="/" className="button button--homebutton">MusicBox</NavLink>;
+  return <NavLink end to="/" className="button button--homebutton">Home</NavLink>;
 }
