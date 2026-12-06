@@ -39,3 +39,5 @@ app.register_blueprint(friends_bp, url_prefix="/api/friends")
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
+
+    

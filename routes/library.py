@@ -1,4 +1,14 @@
 
+"""
+Module Name: Library
+Date: November-December 2026
+Programmer: Andrei David
+
+Description:
+Handles creating, updating, retrieving, and deleting
+songs from a user's library using Flask and Supabase.
+"""
+
 from flask import Blueprint, request, jsonify
 from utility import supabase
 
