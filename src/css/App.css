@@ -2277,65 +2277,70 @@
   color: var(--muted);
 }
 
-.tierlist-song-picker__list {
-  display: grid;
+.tierlist-song-picker__body {
   max-height: calc(min(80vh, 760px) - 110px);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
   overflow-y: auto;
-  padding: 24px;
+  padding: 20px 24px 24px;
 }
 
-.tierlist-song-picker__option {
-  display: flex;
-  min-height: 76px;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.2s ease;
+.tierlist-song-picker__search {
+  display: block;
 }
 
-.tierlist-song-picker__title {
+.tierlist-song-picker__search .form-input {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.tierlist-song-picker__section-title {
+  margin: 16px 0 8px;
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.tierlist-song-picker__results {
+  margin: 0;
+}
+
+.tierlist-song-picker__result-main {
   display: flex;
   min-width: 0;
+  flex: 1 1 auto;
   align-items: center;
   gap: 12px;
 }
 
-.song-artwork--picker {
+.tierlist-song-picker__result-main .search-page__artwork {
   width: 56px;
   height: 56px;
 }
 
-.tierlist-song-picker__option:not(:disabled):hover {
-  transform: translateY(-2px);
-  border-color: var(--accent);
+.tierlist-song-picker__add {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--control-bg);
+  color: var(--control-text);
+  cursor: pointer;
 }
 
-.tierlist-song-picker__option:focus-visible {
+.tierlist-song-picker__add:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-on);
+}
+
+.tierlist-song-picker__add:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
-.tierlist-song-picker__option:disabled {
+.tierlist-song-picker__add:disabled {
   color: var(--muted);
   cursor: not-allowed;
   opacity: 0.7;
-}
-
-.tierlist-song-picker__status {
-  flex: 0 0 auto;
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .tierlist-button {
@@ -2364,19 +2369,12 @@
     grid-template-columns: 52px minmax(0, 1fr);
   }
 
-  .tierlist-song-picker__header,
-  .tierlist-song-picker__list {
+  .tierlist-song-picker__header {
     padding: 16px;
   }
 
-  .tierlist-song-picker__list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tierlist-song-picker__option {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
+  .tierlist-song-picker__body {
+    padding: 16px;
   }
 }
 
